@@ -84,19 +84,10 @@ class MainActivity : Activity() {
             addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         })
 
-        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-        } else {
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-
-        if (perms.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+        if (hasRequiredPermissions()) {
             startApp()
         } else {
-            requestPermissions(perms, 1)
+            requestPermissions(requiredPermissions(), 1)
         }
     }
 
@@ -107,17 +98,57 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
-        if (requestCode == 1 && grantResults.isNotEmpty() &&
-            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        ) {
+        if (requestCode != 1) return
+
+        if (hasRequiredPermissions()) {
             startApp()
         } else {
-            status.text = "Permissions needed (Bluetooth scan + location)"
+            showPermissionMessage()
+        }
+    }
+
+    private fun requiredPermissions(): Array<String> {
+        val permissions = mutableListOf(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+        }
+        return permissions.toTypedArray()
+    }
+
+    private fun hasRequiredPermissions(): Boolean {
+        return requiredPermissions().all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun showPermissionMessage() {
+        val approximateGranted =
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        val preciseGranted =
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+        status.text = if (approximateGranted && !preciseGranted) {
+            "Approximate location only; allow precise location to scan"
+        } else {
+            "Permissions needed (Bluetooth scan + precise location)"
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun startApp() {
+        if (!hasRequiredPermissions()) {
+            showPermissionMessage()
+            return
+        }
         if (started) return
         started = true
 
