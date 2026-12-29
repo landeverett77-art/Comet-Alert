@@ -17,7 +17,6 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -41,11 +40,12 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 
@@ -67,7 +67,11 @@ class MainActivity : Activity() {
     private lateinit var pauseButton: Button
     private lateinit var holdButton: Button
 
-    private var currentLocation: GeoPoint? = null
+    private var currentLocation: LatLng? = null
+    private var googleMap: GoogleMap? = null
+    private var mapTypeIndex = 0
+    private val mapTypes = intArrayOf(GoogleMap.MAP_TYPE_NORMAL, GoogleMap.MAP_TYPE_SATELLITE, GoogleMap.MAP_TYPE_TERRAIN)
+    private val mapTypeNames = arrayOf("STREET", "SATELLITE / EARTH", "TERRAIN")
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
@@ -113,7 +117,7 @@ class MainActivity : Activity() {
     }
 
     private val locationUpdates = LocationListener { location: Location ->
-        currentLocation = GeoPoint(location.latitude, location.longitude)
+        currentLocation = LatLng(location.latitude, location.longitude)
         updateLocationMarker()
     }
 
@@ -126,21 +130,24 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Configuration.getInstance().load(this, getSharedPreferences("osm", MODE_PRIVATE))
-        Configuration.getInstance().userAgentValue = packageName
         createNotificationChannel()
-        buildDashboard()
+        buildDashboard(savedInstanceState)
         if (hasRequiredPermissions()) {
             beginMonitoringIfAllowed()
             requestNotificationPermissionIfNeeded()
         } else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
     }
 
-    private fun buildDashboard() {
+    private fun buildDashboard(savedInstanceState: Bundle?) {
         map = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            controller.setZoom(16.0)
+            onCreate(savedInstanceState)
+            getMapAsync { readyMap ->
+                googleMap = readyMap
+                readyMap.mapType = mapTypes[mapTypeIndex]
+                readyMap.uiSettings.isZoomControlsEnabled = true
+                readyMap.uiSettings.isCompassEnabled = true
+                currentLocation?.let { showDeviceLocation(it, animate = false) }
+            }
         }
         radarView = RadarView(this)
         statusView = TextView(this).apply {
@@ -265,8 +272,12 @@ class MainActivity : Activity() {
         }
 
         mapModeButton = Button(this).apply {
-            text = "OPEN GOOGLE MAPS • SATELLITE"
-            setOnClickListener { openGoogleMapsSatellite() }
+            text = "MAP: STREET • TAP TO CHANGE"
+            setOnClickListener {
+                mapTypeIndex = (mapTypeIndex + 1) % mapTypes.size
+                googleMap?.mapType = mapTypes[mapTypeIndex]
+                text = "MAP: " + mapTypeNames[mapTypeIndex] + " • TAP TO CHANGE"
+            }
         }
 
         val controls = LinearLayout(this).apply {
@@ -398,7 +409,7 @@ class MainActivity : Activity() {
             }
             manager.requestLocationUpdates(provider, 1500L, 2f, locationUpdates)
             manager.getLastKnownLocation(provider)?.let {
-                currentLocation = GeoPoint(it.latitude, it.longitude)
+                currentLocation = LatLng(it.latitude, it.longitude)
                 updateLocationMarker()
             }
         } catch (_: SecurityException) {
@@ -469,40 +480,33 @@ class MainActivity : Activity() {
     }
 
     private fun updateLocationMarker() {
-        val point = currentLocation ?: return
-        if (locationMarker == null) {
-            locationMarker = Marker(map).apply {
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                title = "Your device location"
-                subDescription = "BLE range is estimated from signal strength; this is not the beacon's GPS position."
-                map.overlays.add(this)
-            }
-        }
-        locationMarker?.position = point
-        if (map.zoomLevelDouble < 15.0) map.controller.setZoom(16.0)
-        map.controller.animateTo(point)
-        map.invalidate()
+        currentLocation?.let { showDeviceLocation(it, animate = true) }
     }
 
-    private fun openGoogleMapsSatellite() {
-        val point = currentLocation
-        if (point == null) {
-            Toast.makeText(this, "Waiting for your phone's location. Enable Location and try again.", Toast.LENGTH_LONG).show()
-            return
+    private fun showDeviceLocation(point: LatLng, animate: Boolean) {
+        val activeMap = googleMap ?: return
+        if (locationMarker == null) {
+            locationMarker = activeMap.addMarker(
+                MarkerOptions()
+                    .position(point)
+                    .title("Your device location")
+                    .snippet("BLE range is estimated from signal strength; this is not the beacon's GPS position.")
+            )
+        } else {
+            locationMarker?.position = point
         }
-        val url = "https://www.google.com/maps/@${point.latitude},${point.longitude},16z/data=!3m1!1e3"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            setPackage("com.google.android.apps.maps")
-        }
-        try {
-            startActivity(intent)
-        } catch (_: android.content.ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: android.content.ActivityNotFoundException) {
-                Toast.makeText(this, "No compatible Maps app is installed.", Toast.LENGTH_LONG).show()
-            }
-        }
+        if (animate) activeMap.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 16f))
+        else activeMap.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 16f))
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        map.onLowMemory()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        map.onSaveInstanceState(outState)
+        super.onSaveInstanceState(outState)
     }
 
     private fun closestTarget(): Map.Entry<String, Target>? =
@@ -549,7 +553,6 @@ class MainActivity : Activity() {
         setSignalLight(alertLight, "ALERT", selected != null && selected.meters < alertRangeMeters.toDouble(), 0xFFEF4444.toInt())
         bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only • no RF tuning"
         updateControls()
-        map.invalidate()
     }
 
     private fun makeSignalLight(label: String, active: Boolean, color: Int): TextView =
