@@ -67,6 +67,8 @@ class ScannerActivity : Activity() {
             addView(hostInput)
             addView(actionButton("CONNECT SDS200 ON PRIVATE LAN") { controller.connectSds200Lan(hostInput.text.toString()) })
             addView(actionButton("REFRESH STATUS") { controller.refresh() })
+            addView(actionButton("START LIVE PSI TELEMETRY") { controller.startLiveTelemetry(500) })
+            addView(actionButton("STOP LIVE PSI TELEMETRY") { controller.stopLiveTelemetry() })
             addView(actionButton("BATTERY / CHARGE STATUS") { controller.getBattery() })
             addView(actionButton("LOAD FAVORITES LIST (GLT)") { controller.requestFavorites() })
             addView(actionButton("QUERY WATERFALL STATUS") { controller.requestWaterfallStatus() })
