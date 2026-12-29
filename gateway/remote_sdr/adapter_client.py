@@ -67,8 +67,9 @@ class IqFrameHeader:
 class SoapyRxAdapterClient:
     """Strictly receive-only IPC client for the local Kotlin/JVM sidecar."""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:18765",
+    def __init__(self, base_url: str | None = None,
                  internal_token: str | None = None) -> None:
+        base_url = base_url or os.environ.get("SDR_ADAPTER_URL", "http://127.0.0.1:18765")
         if not base_url.startswith("http://127.0.0.1:"):
             raise ValueError("Native adapter IPC must use the IPv4 loopback interface")
         self._base_url = base_url.rstrip("/")
