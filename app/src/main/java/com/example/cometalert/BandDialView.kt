@@ -19,6 +19,10 @@ class BandDialView(
     private val bands = listOf("AM", "FM", "RF", "UHF", "VHF", "HF")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var selectedIndex = bands.indexOf(initialBand).takeIf { it >= 0 } ?: 4
+    private var tracking = false
+    private var movedDuringGesture = false
+    private var lastAngle = 0.0
+    private var accumulatedDegrees = 0.0
 
     init {
         contentDescription = "Rotary band selector. Current band " + bands[selectedIndex]
@@ -87,27 +91,64 @@ class BandDialView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val cx = width / 2f
+        val cy = height / 2f + 8f
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val cx = width / 2f
-                val cy = height / 2f + 8f
-                val degrees = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
-                var relative = degrees + 90.0
-                while (relative > 180.0) relative -= 360.0
-                while (relative < -180.0) relative += 360.0
-                val detent = (((relative + 135.0) / (270.0 / bands.lastIndex)).toInt()).coerceIn(0, bands.lastIndex)
-                if (detent != selectedIndex) {
-                    selectedIndex = detent
-                    contentDescription = "Rotary band selector. Current band " + bands[selectedIndex]
-                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                    invalidate()
+            MotionEvent.ACTION_DOWN -> {
+                tracking = true
+                movedDuringGesture = false
+                accumulatedDegrees = 0.0
+                lastAngle = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!tracking) return true
+                val dx = event.x - cx
+                val dy = event.y - cy
+                // Accept contact anywhere on the knob face; ignore the near-centre dead zone
+                // where angular direction is undefined.
+                if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) < 10.0) return true
+                val angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                var delta = angle - lastAngle
+                while (delta > 180.0) delta -= 360.0
+                while (delta < -180.0) delta += 360.0
+                lastAngle = angle
+                accumulatedDegrees += delta
+                val detentDegrees = 60.0
+                while (accumulatedDegrees >= detentDegrees) {
+                    stepBand(1)
+                    accumulatedDegrees -= detentDegrees
+                    movedDuringGesture = true
+                }
+                while (accumulatedDegrees <= -detentDegrees) {
+                    stepBand(-1)
+                    accumulatedDegrees += detentDegrees
+                    movedDuringGesture = true
                 }
                 return true
             }
-            MotionEvent.ACTION_UP -> { onBandSelected(bands[selectedIndex]); performClick(); return true }
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_UP -> {
+                tracking = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (!movedDuringGesture) performClick()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
         }
         return true
+    }
+
+    private fun stepBand(direction: Int) {
+        selectedIndex = (selectedIndex + direction + bands.size) % bands.size
+        contentDescription = "Rotary band selector. Current band " + bands[selectedIndex]
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        onBandSelected(bands[selectedIndex])
+        invalidate()
     }
 
     override fun performClick(): Boolean {
