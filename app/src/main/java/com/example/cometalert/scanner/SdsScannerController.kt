@@ -72,7 +72,7 @@ class SdsScannerController(private val context: Context) : Closeable {
                     if (count > 0) consume(buffer, count)
                 }
             }
-            listOf("MDL", "VER", "VOL", "SQL", "STS").forEach(::sendNow)
+            sendNow("MDL")
         } catch (t: Throwable) { fail(t) }
     }
 
@@ -172,8 +172,11 @@ class SdsScannerController(private val context: Context) : Closeable {
             "MDL" -> {
                 val reported = fields.getOrNull(1).orEmpty()
                 val detected = SdsModelCapabilities.normalize(reported)
+                if (socket != null && detected != SdsModel.SDS200) { fail(IllegalStateException("Native UDP control is supported only by SDS200.")); return }
+                if (detected == SdsModel.UNKNOWN) { listener?.onError("Unsupported scanner model: " + reported); return }
                 capabilities = SdsModelCapabilities.forModel(detected)
-                state.copy(model = if (detected == SdsModel.UNKNOWN) null else detected.name)
+                listOf("VER", "VOL", "SQL", "STS", "GSI", "PSI").forEach(::sendNow)
+                state.copy(model = detected.name)
             }
             "VER" -> state.copy(firmware = fields.getOrNull(1))
             "VOL" -> state.copy(volume = fields.getOrNull(1)?.toIntOrNull())
