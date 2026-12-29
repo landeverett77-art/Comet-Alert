@@ -109,7 +109,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             state = State(connected = true, endpoint = "${address.trim()}:$udpPort")
             publish()
             startReader("SDS-UDP-reader") {
-                val data = ByteArray(8192)
+                val data = ByteArray(65_507)
                 while (running) {
                     try {
                         val packet = DatagramPacket(data, data.size)
