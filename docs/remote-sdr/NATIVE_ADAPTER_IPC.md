@@ -36,3 +36,33 @@ payloadBytes (uint32). Payload alignment is enforced for CS16, CF32, and CU8.
 Flag bit 0 indicates hardware overflow; bit 1 indicates retune settled.
 
 No physical SDR hardware validation is claimed by this integration.
+
+
+## Selecting the native receiver backend
+
+The JVM sidecar selects one receive-only backend with `SDR_BACKEND`:
+
+- `soapysdr` (default): uses `SDR_DEVICE_ARGS` and libSoapySDR.
+- `rtlsdr`: uses the direct librtlsdr binding. Select a device with
+  `RTLSDR_DEVICE_INDEX` (default `0`) or the stable USB serial
+  `RTLSDR_SERIAL`. When both are set, the serial filter takes precedence.
+
+The RTL-SDR adapter advertises tuner-specific frequency ranges, supported
+sample-rate presets/ranges, discrete tuner gain, and CU8/CS16 receive formats.
+CS16 output is signed little-endian IQ derived from librtlsdr's unsigned
+interleaved CU8 stream. The adapter exposes no transmit, PTT, PA, or bias-tee
+operations.
+
+Install a compatible native `librtlsdr` shared library for the sidecar's
+runtime architecture. This JVM backend is not itself an Android USB driver:
+Android USB file-descriptor ownership and a target-device native build remain
+separate integration and validation tasks.
+
+The librtlsdr synchronous read call is blocking. The current adapter validates
+the caller's timeout argument but cannot enforce a per-read deadline through
+`rtlsdr_read_sync`; run it on the dedicated adapter worker and close the
+adapter through its lifecycle owner to release the device. A partial read is
+reported as a partial sample count and is not falsely labeled as a hardware
+overflow.
+
+No physical RTL-SDR hardware validation is claimed by CI.
