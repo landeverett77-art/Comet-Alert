@@ -37,7 +37,7 @@ class AdapterIpcServer(
     private val state = AtomicReference(
         SettledRxState(
             centerFreqHz = capabilities.rxFrequencyRangesHz.first().minHz,
-            sampleRateHz = capabilities.supportedSampleRatesHz.first(),
+            sampleRateHz = capabilities.supportedSampleRatesHz.firstOrNull() ?: capabilities.sampleRateRangesHz.first().minHz,
             overallGainDb = null,
             elementGainsDb = emptyMap(),
             antenna = capabilities.identity.antennas.firstOrNull()
