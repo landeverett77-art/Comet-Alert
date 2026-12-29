@@ -220,14 +220,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     }
     fun getBattery() = enqueue { check(!waterfallBusExclusive) { "Battery/status queries are suspended during Waterfall." }; when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
     fun requestFavorites() = enqueue { sendNow("GLT,FL") }
-    fun requestWaterfallStatus() = enqueue { capabilities.requireWaterfall(state.firmware); sendNow("GST") }
-    fun setWaterfallPublication(enabled: Boolean) = enqueue {
-        capabilities.requireWaterfall(state.firmware)
-        if (enabled) check(state.waterfallMode == "1") { "GST must report Waterfall mode active (1) before enabling spectrum publication." }
-        val stateToken = if (enabled) "ON" else "OFF"
-        sendNow("PWF,1,$stateToken")
-        sendNow("GWF,1,$stateToken")
-    }
+    fun requestWaterfallStatus() = enqueue { error("Waterfall status commands are locked until a verified per-model protocol profile and paid-key state are available.") }
+    fun setWaterfallPublication(enabled: Boolean) = enqueue { error("Waterfall publication commands are locked until a verified per-model protocol profile and paid-key state are available.") }
     fun hold() = enqueue { sendNow("HLD") }
     fun nextChannel() = enqueue { sendNow("NXT") }
     fun previousChannel() = enqueue { sendNow("PRV") }
