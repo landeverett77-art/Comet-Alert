@@ -131,7 +131,6 @@ class BandDialView(
             MotionEvent.ACTION_UP -> {
                 tracking = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (!movedDuringGesture) performClick()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
