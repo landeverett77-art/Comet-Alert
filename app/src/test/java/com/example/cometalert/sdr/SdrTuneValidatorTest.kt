@@ -4,20 +4,34 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SdrTuneValidatorTest {
-    private val capabilities = SdrDeviceCapabilities(
-        deviceId = "rtl-01",
-        minimumFrequencyHz = 24_000_000,
-        maximumFrequencyHz = 1_766_000_000,
-        sampleRatesHz = setOf(1_024_000, 2_048_000),
-        supportedModulations = setOf(SdrModulation.AM, SdrModulation.NFM, SdrModulation.WFM)
+    private val capabilities = GatewayCapabilities(
+        driver = "SoapyRTLSDR",
+        hardware = "RTL2832U",
+        serial = "rtl-01",
+        rxFrequencyRangesHz = listOf(24_000_000L..1_766_000_000L),
+        supportedSampleRatesHz = listOf(1_024_000.0, 2_048_000.0),
+        gainRangeDb = 0.0..49.6
     )
 
     @Test
     fun acceptsReportedReceiverCapabilities() {
         SdrTuneValidator.validate(
             SdrTuneRequest("rtl-01", RadioBand.FM, 100_100_000, 2_048_000, SdrModulation.WFM),
-            capabilities
+            "rtl-01", capabilities
         )
+    }
+
+    @Test
+    fun supportsDisjointHardwareFrequencyRanges() {
+        val disjoint = capabilities.copy(
+            rxFrequencyRangesHz = listOf(100_000L..200_000L, 400_000L..500_000L)
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            SdrTuneValidator.validate(
+                SdrTuneRequest("rtl-01", RadioBand.HF, 300_000, 1_024_000, SdrModulation.AM),
+                "rtl-01", disjoint
+            )
+        }
     }
 
     @Test
@@ -25,40 +39,43 @@ class SdrTuneValidatorTest {
         assertThrows(IllegalArgumentException::class.java) {
             SdrTuneValidator.validate(
                 SdrTuneRequest("rtl-01", RadioBand.HF, 7_100_000, 2_048_000, SdrModulation.AM),
-                capabilities
+                "rtl-01", capabilities
             )
         }
     }
 
     @Test
-    fun rejectsUnreportedSampleRateAndModulation() {
+    fun rejectsUnreportedSampleRate() {
         assertThrows(IllegalArgumentException::class.java) {
             SdrTuneValidator.validate(
                 SdrTuneRequest("rtl-01", RadioBand.FM, 100_100_000, 3_000_000, SdrModulation.WFM),
-                capabilities
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            SdrTuneValidator.validate(
-                SdrTuneRequest("rtl-01", RadioBand.FM, 100_100_000, 2_048_000, SdrModulation.CW),
-                capabilities
+                "rtl-01", capabilities
             )
         }
     }
 
     @Test
-    fun rejectsDeviceMismatchAndInvalidBandwidth() {
+    fun rejectsGainOutsideReportedRange() {
         assertThrows(IllegalArgumentException::class.java) {
             SdrTuneValidator.validate(
-                SdrTuneRequest("other", RadioBand.FM, 100_100_000, 2_048_000, SdrModulation.WFM),
-                capabilities
+                SdrTuneRequest("rtl-01", RadioBand.FM, 100_100_000, 2_048_000,
+                    SdrModulation.WFM, gainDb = 55.0),
+                "rtl-01", capabilities
             )
         }
+    }
+
+    @Test
+    fun refusesCapabilitiesThatAdvertiseTransmit() {
         assertThrows(IllegalArgumentException::class.java) {
-            SdrTuneValidator.validate(
-                SdrTuneRequest("rtl-01", RadioBand.FM, 100_100_000, 2_048_000, SdrModulation.WFM, bandwidthHz = 3_000_000),
-                capabilities
-            )
+            capabilities.copy(txSupported = true)
+        }
+    }
+
+    @Test
+    fun refusesCapabilitiesWithoutReceiveOnlyEnforcement() {
+        assertThrows(IllegalArgumentException::class.java) {
+            capabilities.copy(receiveOnlyEnforced = false)
         }
     }
 
