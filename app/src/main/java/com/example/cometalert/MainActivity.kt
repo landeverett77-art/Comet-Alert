@@ -236,6 +236,8 @@ class MainActivity : Activity() {
         var squelchLevel = 4
         var receiverGain = 50
         val radioDisplay = RadioDisplayView(this)
+        var selectedChannelLabel: String? = null
+        lateinit var bandDial: BandDialView
         fun bandRangeHz(): Pair<Long, Long>? = when (selectedBand) {
             "HF" -> 3_000_000L to 30_000_000L
             "VHF" -> 30_000_000L to 300_000_000L
@@ -249,7 +251,8 @@ class MainActivity : Activity() {
                 selectedModulation,
                 selectedBand,
                 "RX",
-                null
+                null,
+                selectedChannelLabel
             )
         }
         lateinit var frequencyDial: FrequencyDialView
@@ -271,9 +274,24 @@ class MainActivity : Activity() {
                 setPadding(3, 3, 3, 3)
                 setOnClickListener {
                     selectedModulation = mode
+                    selectedChannelLabel = null
+                    if (mode == "AM") {
+                        selectedBand = "HF"
+                        tunedFrequencyHz = 27_065_000L
+                        selectedChannelLabel = "CH 09"
+                        bandDial.setSelectedBand("HF")
+                        val range = bandRangeHz()!!
+                        frequencyDial.setProgress(
+                            (((tunedFrequencyHz - range.first) * 10000L) /
+                                (range.second - range.first)).toInt()
+                        )
+                        bandView.text = "CB CHANNEL 9 • 27.065 MHz • AM"
+                        detailView.text = "CHANNEL 9 PRESET SELECTED • AM • 27.065 MHz • receiver tuning requires a compatible connected receiver."
+                    } else {
+                        detailView.text = "MODULATION PROFILE: " + mode +
+                            " • staged as a UI setting; receiver hardware integration required."
+                    }
                     refreshTuningReadout()
-                    detailView.text = "MODULATION PROFILE: " + mode +
-                        " • queued as a UI setting; receiver hardware integration required."
                 }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -329,8 +347,9 @@ class MainActivity : Activity() {
             })
         }
 
-        val bandDial = BandDialView(this, selectedBand) { band ->
+        bandDial = BandDialView(this, selectedBand) { band ->
             selectedBand = band
+            selectedChannelLabel = null
             bandView.text = "DISPLAY CATEGORY: " + selectedBand +
                 " • BLE proximity remains independent of RF band selection"
             val range = bandRangeHz()
