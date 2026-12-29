@@ -12,6 +12,10 @@ android {
         versionCode = 2
         versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake { cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti") }
+        }
         manifestPlaceholders["MAPS_API_KEY"] = providers.gradleProperty("MAPS_API_KEY")
             .orElse(providers.environmentVariable("MAPS_API_KEY")).getOrElse("")
     }
@@ -29,6 +33,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { viewBinding = true }
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
+    }
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
