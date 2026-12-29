@@ -21,6 +21,8 @@ class FrequencyDialView(
     private var progress = initialProgress.coerceIn(0, 10000)
     private var tracking = false
     private var movedDuringGesture = false
+    private var lastAngle = 0.0
+    private var accumulatedDegrees = 0.0
     private var locked = initiallyLocked
 
     init {
@@ -67,40 +69,64 @@ class FrequencyDialView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) return false
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            tracking = false
-            return true
-        }
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            tracking = false
-            if (!movedDuringGesture) performClick()
-            movedDuringGesture = false
-            return true
-        }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            tracking = true
-            movedDuringGesture = false
-        }
-        if (tracking && (event.actionMasked == MotionEvent.ACTION_DOWN ||
-                event.actionMasked == MotionEvent.ACTION_MOVE)) {
-            val cx = width / 2f
-            val cy = height / 2f
-            val degrees = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
-            var relative = degrees - 135.0
-            while (relative < 0.0) relative += 360.0
-            while (relative >= 360.0) relative -= 360.0
-            if (locked) return true
-            val clamped = relative.coerceIn(0.0, 270.0)
-            val next = (clamped / 270.0 * 10000.0).toInt().coerceIn(0, 10000)
-            if (next != progress) {
-                movedDuringGesture = true
-                progress = next
-                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                onFrequencyChanged(progress)
-                invalidate()
+        val cx = width / 2f
+        val cy = height / 2f
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = true
+                movedDuringGesture = false
+                accumulatedDegrees = 0.0
+                lastAngle = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!tracking || locked) return true
+                val dx = event.x - cx
+                val dy = event.y - cy
+                if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) < 10.0) return true
+                val angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                var delta = angle - lastAngle
+                while (delta > 180.0) delta -= 360.0
+                while (delta < -180.0) delta += 360.0
+                lastAngle = angle
+                accumulatedDegrees += delta
+                // 100 tactile steps per revolution; each step advances the tuning scale by 100/10000.
+                val detentDegrees = 3.6
+                while (accumulatedDegrees >= detentDegrees) {
+                    stepFrequency(1)
+                    accumulatedDegrees -= detentDegrees
+                    movedDuringGesture = true
+                }
+                while (accumulatedDegrees <= -detentDegrees) {
+                    stepFrequency(-1)
+                    accumulatedDegrees += detentDegrees
+                    movedDuringGesture = true
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                tracking = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (!movedDuringGesture) performClick()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
             }
         }
         return true
+    }
+
+    private fun stepFrequency(direction: Int) {
+        val next = (progress + direction * 100).coerceIn(0, 10000)
+        if (next == progress) return
+        progress = next
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        onFrequencyChanged(progress)
+        invalidate()
     }
 
     override fun performClick(): Boolean {
