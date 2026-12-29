@@ -116,7 +116,7 @@ class SdsScannerController(private val context: Context) : Closeable {
                                 val assembled = udpXmlReassembler.feed(fragment)
                                 if (assembled == null) {
                                     udpLineReassembler.feed(fragment).forEach { lineText ->
-                                        val bytes = (lineText + "\\r").toByteArray(StandardCharsets.US_ASCII)
+                                        val bytes = (lineText + "\r").toByteArray(StandardCharsets.US_ASCII)
                                         consume(bytes, bytes.size)
                                     }
                                 } else assembled.forEach { message ->
