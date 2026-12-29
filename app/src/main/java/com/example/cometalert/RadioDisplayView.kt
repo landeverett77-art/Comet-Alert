@@ -13,12 +13,12 @@ class RadioDisplayView(context: Context) : View(context) {
     private var frequency = "145.500"
     private var mode = "FM"
     private var band = "VHF"
-    private var input = "RX"
+    private var input = ""
     private var signalLevel: Int? = null
     private var channelLabel: String? = null
 
     fun setReadout(frequencyMhz: String, modulation: String, selectedBand: String,
-                   receiverLabel: String = "RX", signal: Int? = null, channel: String? = null) {
+                   receiverLabel: String = "", signal: Int? = null, channel: String? = null) {
         frequency = frequencyMhz
         mode = modulation
         band = selectedBand
@@ -59,7 +59,6 @@ class RadioDisplayView(context: Context) : View(context) {
         canvas.drawText(mode, w * 0.69f, h * 0.34f, paint)
         canvas.drawText(band, w * 0.69f, h * 0.62f, paint)
         paint.textSize = h * 0.18f
-        canvas.drawText(input, w * 0.69f, h * 0.84f, paint)
 
         val bars = signalLevel
         // Keep the SIGNAL label directly above its five-level meter.
