@@ -39,7 +39,7 @@ class SdsFeatureFoundationTest {
         assertEquals(0..19, sds200.squelchRange)
         assertFalse(SdsCapability.BATTERY_GSI in sds200.capabilities)
         assertTrue(handheld.supportsWaterfall("2.00.00"))
-        assertFalse(handheld.supportsWaterfall("1.26.01"))
+        assertTrue(handheld.supportsWaterfall("1.26.01"))
         assertFalse(handheld.supportsWaterfall(null))
     }
     @Test fun nameTagEnforcesPrintableAsciiAndLength() {
@@ -69,7 +69,7 @@ class SdsFeatureFoundationTest {
         assertNull(SdsGstStatusParser.parse("GST,01010,too,few"))
     }
 
-    @Test fun gwfParserRequiresExactly240IntegerBins() {
+    @Test fun gwfParserRequiresExactly240HexadecimalBins() {
         val line = "GWF," + (0 until 240).joinToString(",") { it.toString(16) } + ","
         val frame = SdsGwfFrameParser.parse(line)
         assertNotNull(frame)
