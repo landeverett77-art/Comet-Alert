@@ -1,61 +1,52 @@
 # Comet Alert receive-only SDR gateway
 
-This service is the server-side protocol and authorization boundary for the
-Android receive-only SDR client. It does not bundle the legacy Remote-SDR
-Socket.IO server and contains no transmit/PTT command path.
+## Security model
+The control plane is TLS 1.3 only. Every protected HTTP/WebSocket route requires
+a short-lived JWT signed with HS256, with issuer, audience, expiry, subject and
+the `sdr:rx` scope. The token's `device_ids` claim scopes device access.
+Authentication middleware runs before backend construction or device enumeration.
+Production deployments should use a high-entropy secret from a secret manager;
+mTLS can be added at the TLS terminator as an additional identity factor.
 
-## Status
+Every command is default-deny. Only the RX allowlist is accepted. TX, PTT,
+power-amplifier and bias-tee commands are rejected and structured security
+events include client ID, peer IP, UTC timestamp, path and bounded rejected
+payload. Rejected commands never reach the backend interface.
 
-The WebSocket service, bearer-token/device allowlist, TLS startup requirement,
-origin allowlist, strict request validation and protocol unit tests are added.
-A real hardware backend is **not** bundled or claimed. Deployment requires a
-trusted backend plugin implementing the interface below and physical hardware
-validation. Until then, no SDR device is reported and tuning cannot occur.
+## API
+- `GET /v1/capabilities`: authenticated live driver enumeration.
+- `POST /v1/session`: authenticated RX lease; JSON `deviceId`, optional
+  `ttlSeconds` (10–300) and `sampleFormat` (CS16 or CF32).
+- `POST /v1/rx/tune`: validated center frequency, sample rate, gain and
+  bandwidth operations (backend adapter applies only RX controls).
+- `GET /v1/rx/stream?leaseId=...`: authenticated WSS binary IQ stream.
+- `/v1/tx/*`: always 403 `TX_NOT_PERMITTED`.
 
-## Run
+IQ binary packets are a 4-byte network-order JSON-header length, UTF-8 JSON
+header (sequence, timestampNs, centerFreqHz, sampleRateHz, sampleFormat and
+droppedFrames), then raw interleaved IQ bytes. The backend callback must supply
+the sequence/timestamp and raw CS16 or CF32 payload. Slow clients are bounded
+by a send timeout and increment a drop counter.
 
-Python 3.10+ is required.
+## Hardware adapter boundary
+Set `COMET_SDR_BACKEND=module:factory`. The factory is called lazily only
+after JWT authentication. The adapter must enumerate live hardware descriptors
+and implement `list_devices`, `tune_rx`, `start_rx_iq` and `stop_rx_iq`.
+It must open only RX channels (for SoapySDR, use `SOAPY_SDR_RX` for every
+device/stream operation), never call TX setup APIs, never allocate TX stream
+descriptors, and never expose TX methods. Capability ranges, sample rates,
+gain elements, antenna names and correction flags must come from live driver
+queries. The gateway does not synthesize missing hardware capabilities.
 
-```sh
-python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-export COMET_SDR_BACKEND='your_backend_module:create_backend'
-export COMET_SDR_TOKENS_JSON='{"replace-with-long-random-token":["rtl-01"]}'
-export COMET_SDR_ALLOWED_ORIGINS='https://app.example.invalid'
-export COMET_SDR_TLS_CERT='/etc/comet-alert/tls/fullchain.pem'
-export COMET_SDR_TLS_KEY='/etc/comet-alert/tls/privkey.pem'
-python server.py
-```
+**No physical adapter is bundled yet.** Until a driver adapter is implemented
+and hardware-tested, this gateway is an authenticated control-plane framework,
+not a verified live SDR receiver. Device-specific bias-tee policy must remain
+disabled unless its safe RX behavior is proven; this API exposes no power flags.
 
-The service listens on port 8765 by default at `/v1/rx`. TLS 1.2 or newer
-is mandatory; startup fails without a certificate and key. Use individual,
-high-entropy bearer tokens and restrict the origin list to trusted clients.
-Do not commit tokens, private keys or device credentials.
-
-## Backend plugin interface
-
-The configured factory returns an object with these asynchronous methods:
-
-- `list_devices() -> list[dict]`: return only live, detected devices with
-  authoritative capability fields matching `device.capabilities`.
-- `tune(command: dict) -> None`: apply a validated receive tune.
-- `start_receive(device_id: str, send_json) -> None`: begin receive and
-  publish `rx.spectrum` frames through the supplied async send callback.
-- `stop_receive(device_id: str) -> None`: stop receive and release resources.
-
-The gateway independently validates every command against the current
-capabilities and the token's device allowlist. The plugin must not expose
-transmit methods through this interface. Its spectrum callback must emit
-bounded frames with deviceId, timestampEpochMs, centerFrequencyHz,
-sampleRateHz and binsDb; FFT bin count must not exceed the reported maximum.
-
-## Tests
-
-```sh
-python -m unittest discover -s . -p 'test_*.py' -v
-```
-
-Tests exercise the pure protocol validator and fail-closed receive-only policy.
-They do not verify a physical SDR, RF performance, TLS deployment or a
-hardware backend.
+## Run and tests
+Python 3.10+. Configure `COMET_SDR_JWT_KEY`, `COMET_SDR_BACKEND`,
+`COMET_SDR_TLS_CERT`, `COMET_SDR_TLS_KEY`, and optional issuer/audience.
+TLS minimum is 1.3. Install requirements and run:
+`python -m unittest discover -s . -p 'test_*.py' -v`.
+Tests cover JWT scope, device allowlists, live capability shape, RX bounds and
+TX command denial. They do not prove hardware isolation or physical RF behavior.
