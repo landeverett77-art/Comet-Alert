@@ -10,13 +10,13 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Rotary HF/VHF/UHF/FM/RF selector. Selection changes the UI tuning range only. */
+/** Rotary radio-band selector. Selection changes the displayed band profile. */
 class BandDialView(
     context: Context,
     initialBand: String = "RF",
     private val onBandSelected: (String) -> Unit
 ) : View(context) {
-    private val bands = listOf("AM", "FM", "RF", "UHF", "VHF", "HF", "PoE", "DOC")
+    private val bands = listOf("AM", "FM", "RF", "UHF", "VHF", "HF")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var selectedIndex = bands.indexOf(initialBand).takeIf { it >= 0 } ?: 4
 
