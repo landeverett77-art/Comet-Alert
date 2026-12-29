@@ -427,12 +427,16 @@ class MainActivity : Activity() {
             setPadding(12, 8, 12, 8)
             setOnCheckedChangeListener { _, enabled ->
                 audioDeviceMonitoringEnabled = enabled
-                if (enabled && activityVisible) registerAudioDeviceMonitoring()
-                else unregisterAudioDeviceMonitoring()
-                audioOutputStatusView.text = if (enabled) {
-                    "AUDIO OUTPUT MONITOR • ON • DETECTING CONNECTED AUDIO ENDPOINTS"
+                if (enabled) {
+                    if (activityVisible) {
+                        registerAudioDeviceMonitoring()
+                    } else {
+                        audioOutputStatusView.text = "AUDIO OUTPUT MONITOR • ON • STARTS WHEN APP RESUMES"
+                    }
                 } else {
-                    "AUDIO OUTPUT MONITOR • OFF • NO DEVICE CALLBACKS • AUDIO UNINTERRUPTED"
+                    unregisterAudioDeviceMonitoring()
+                    audioOutputStatusView.text =
+                        "AUDIO OUTPUT MONITOR • OFF • NO DEVICE CALLBACKS • AUDIO UNINTERRUPTED"
                 }
             }
         }
