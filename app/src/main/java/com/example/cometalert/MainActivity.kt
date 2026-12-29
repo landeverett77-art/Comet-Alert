@@ -230,37 +230,6 @@ class MainActivity : Activity() {
             }
         }
 
-        val bandButtons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        listOf("HF", "VHF", "UHF", "FM", "RF").forEach { band ->
-            bandButtons.addView(Button(this).apply {
-                text = band
-                minWidth = 0
-                setPadding(6, 4, 6, 4)
-                setOnClickListener {
-                    selectedBand = band
-                    bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
-                    val range = bandRangeHz()
-                    if (range != null) {
-                        tunedFrequencyHz = when (band) {
-                            "HF" -> 14_200_000L
-                            "VHF" -> 145_500_000L
-                            "UHF" -> 433_920_000L
-                            "FM" -> 99_500_000L
-                            else -> range.first
-                        }.coerceIn(range.first, range.second)
-                        frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) / (range.second - range.first)).toInt()
-                    }
-                    fineTuneSlider.progress = 100
-                    fineTuneKhz = 0
-                    refreshTuningReadout()
-                    updateControls()
-                }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-
         var tunedFrequencyHz = 145_500_000L
         var selectedModulation = "FM"
         var fineTuneKhz = 0
@@ -384,6 +353,37 @@ class MainActivity : Activity() {
                 setTextColor(0xFFFFD18A.toInt())
                 setPadding(4, 8, 4, 4)
             })
+        }
+
+        val bandButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("HF", "VHF", "UHF", "FM", "RF").forEach { band ->
+            bandButtons.addView(Button(this).apply {
+                text = band
+                minWidth = 0
+                setPadding(6, 4, 6, 4)
+                setOnClickListener {
+                    selectedBand = band
+                    bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
+                    val range = bandRangeHz()
+                    if (range != null) {
+                        tunedFrequencyHz = when (band) {
+                            "HF" -> 14_200_000L
+                            "VHF" -> 145_500_000L
+                            "UHF" -> 433_920_000L
+                            "FM" -> 99_500_000L
+                            else -> range.first
+                        }.coerceIn(range.first, range.second)
+                        frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) / (range.second - range.first)).toInt()
+                    }
+                    fineTuneSlider.progress = 100
+                    fineTuneKhz = 0
+                    refreshTuningReadout()
+                    updateControls()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
 
         val rangeKnob = SeekBar(this).apply {
