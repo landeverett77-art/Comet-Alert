@@ -108,18 +108,24 @@ class SdsWaterfallPipeline(
         validate(configuration)
         check(state == WaterfallLifecycleState.CONFIGURED || state == WaterfallLifecycleState.STREAMING)
         val wasStreaming = state == WaterfallLifecycleState.STREAMING
-        if (wasStreaming) {
-            streamJob?.cancelAndJoin()
-            streamJob = null
-            commands.stopPublication()
-            state = WaterfallLifecycleState.CONFIGURED
-        }
-        commands.configure(configuration)
-        configured = configuration
-        if (wasStreaming) {
-            commands.startPublication()
-            state = WaterfallLifecycleState.STREAMING
-            streamJob = scope.launch(Dispatchers.IO) { streamFrames() }
+        try {
+            if (wasStreaming) {
+                streamJob?.cancelAndJoin()
+                streamJob = null
+                commands.stopPublication()
+                state = WaterfallLifecycleState.CONFIGURED
+            }
+            commands.configure(configuration)
+            configured = configuration
+            if (wasStreaming) {
+                commands.startPublication()
+                state = WaterfallLifecycleState.STREAMING
+                streamJob = scope.launch(Dispatchers.IO) { streamFrames() }
+            }
+        } catch (t: Throwable) {
+            state = WaterfallLifecycleState.EXITING
+            cleanupAfterFailure(t)
+            throw t
         }
     }
 
