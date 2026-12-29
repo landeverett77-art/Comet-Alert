@@ -13,6 +13,7 @@ import java.io.RandomAccessFile
 import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import com.example.cometalert.scanner.protocol.SdsUdpXmlFragmentReassembler
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -97,6 +98,30 @@ class SdsFeatureFoundationTest {
         val credentials = RadioReferenceCredentials("app", "user", "password")
         assertFalse(runCatching { RadioReferenceSoapClient("http://api.radioreference.com/soap2/", credentials) }.isSuccess)
         assertTrue(runCatching { RadioReferenceSoapClient("https://api.example.invalid/soap", credentials) }.isSuccess)
+    }
+
+
+    @Test fun udpXmlReassemblerHandlesHeaderAndRootSplitAcrossDatagrams() {
+        val reassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350)
+        assertTrue(reassembler.feed("GSI,<X", 100)!!.isEmpty())
+        assertTrue(reassembler.feed("ML>\\r<ScannerInfo><Property Name=\\\"Model\\\" ", 110)!!.isEmpty())
+        assertTrue(reassembler.feed("Value=\\\"SDS200\\\"/></ScannerInfo>", 120)!!.single().contains("</ScannerInfo>\\r"))
+    }
+
+    @Test fun udpXmlReassemblerWaitsForBalancedRootAndIgnoresQuotedGreaterThan() {
+        val reassembler = SdsUdpXmlFragmentReassembler()
+        assertTrue(reassembler.feed("GLT,<XML>\\r<GLT note=\\\"a>b\\\"><Entry/></GL", 10)!!.isEmpty())
+        val complete = reassembler.feed("T>", 20)!!.single()
+        assertTrue(complete.startsWith("GLT,<XML>\\r"))
+        assertTrue(complete.endsWith("</GLT>\\r"))
+    }
+
+    @Test fun udpXmlReassemblerExpiresAndEnforcesMaximumSize() {
+        val timed = SdsUdpXmlFragmentReassembler(timeoutMs = 250)
+        timed.feed("PSI,<XML>\\r<ScannerInfo>", 1)
+        assertFalse(runCatching { timed.feed("</ScannerInfo>", 252) }.isSuccess)
+        val bounded = SdsUdpXmlFragmentReassembler(maxBytes = 32)
+        assertFalse(runCatching { bounded.feed("GSI,<XML>\\r<ScannerInfo>" + "x".repeat(40), 1) }.isSuccess)
     }
 
 }
