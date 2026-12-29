@@ -57,7 +57,7 @@ class SdsScannerWaterfallCommands(
     override suspend fun awaitScanOrHoldState() {
         controller.executeWaterfallCommand("GST")
         withTimeout(responseTimeoutMs) {
-            while (controller.currentState().waterfallMode == "1") delay(40)
+            while (controller.currentState().waterfallMode == null || controller.currentState().waterfallMode == "1") delay(40)
         }
     }
 }
