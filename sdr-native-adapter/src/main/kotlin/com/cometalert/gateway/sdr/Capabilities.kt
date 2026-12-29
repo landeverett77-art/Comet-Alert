@@ -51,7 +51,6 @@ data class GatewayCapabilitiesDto(
         require(rxFrequencyRangesHz.isNotEmpty())
         require(supportedSampleRatesHz.isNotEmpty())
         require(supportedSampleRatesHz.all { it.isFinite() && it > 0.0 })
-        require(sampleRateRangesHz.isNotEmpty())
         require(supportedSampleFormats.isNotEmpty())
         require(!txSupported) { "Receive-only adapter cannot advertise TX support." }
         require(receiveOnlyEnforced) { "Receive-only enforcement must be asserted." }
@@ -72,9 +71,7 @@ class LiveCapabilityProbe(private val adapter: RxOnlySdrAdapter) {
             rxFrequencyRangesHz = adapter.readRxFrequencyRanges(),
             supportedSampleRatesHz = adapter.readRxSampleRates(),
             sampleRateRangesHz = adapter.readRxSampleRateRanges(),
-            overallGainRangeDb = adapter.readRxOverallGainRange().let {
-                GainElementDto("OVERALL", it.start, it.endInclusive, 1.0)
-            },
+            overallGainRangeDb = adapter.readRxOverallGainRange(),
             gainElements = adapter.readRxGainElements(),
             supportedSampleFormats = adapter.readSupportedSampleFormats().toList(),
             txSupported = false,
