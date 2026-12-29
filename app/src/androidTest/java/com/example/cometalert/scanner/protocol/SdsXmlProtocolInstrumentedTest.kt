@@ -18,7 +18,7 @@ class SdsXmlProtocolInstrumentedTest {
         assertNotNull(document)
         val info=SdsScannerInfo.from(document!!)
         assertEquals("SDS100",info.properties["Model"])
-        assertEquals("Dispatch",info.dynamicNodes.first().children.first().attribute("Name"))
+        assertEquals("Dispatch",info.dynamicNodes.first { it.name == "MonitorList" }.children.first().attribute("Name"))
     }
     @Test fun ignoresUnknownPropertiesAndAllowsMissingBattery() {
         val a=SdsXmlResponseAssembler()
