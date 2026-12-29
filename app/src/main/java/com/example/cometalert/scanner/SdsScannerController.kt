@@ -15,6 +15,8 @@ import com.example.cometalert.scanner.protocol.SdsScannerInfo
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
 import com.example.cometalert.scanner.protocol.SdsCapability
+import com.example.cometalert.scanner.favorites.SdsGltRecord
+import com.example.cometalert.scanner.favorites.SdsGltFavoritesParser
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
 class SdsScannerController(private val context: Context) : Closeable {
@@ -22,7 +24,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         val model: String? = null, val firmware: String? = null,
         val volume: Int? = null, val squelch: Int? = null,
         val status: String? = null, val connected: Boolean = false,
-        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap(), val batteryTelemetry: String? = null, val waterfallMode: String? = null
+        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap(), val batteryTelemetry: String? = null, val waterfallMode: String? = null, val favoritesRecords: List<SdsGltRecord> = emptyList()
     )
     interface Listener { fun onState(state: State); fun onLine(line: String); fun onError(message: String) }
 
@@ -114,6 +116,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         enqueue { sendNow("SQL,$value") }
     }
     fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
+    fun requestFavorites() = enqueue { sendNow("GLT,FL") }
     fun requestWaterfallStatus() = enqueue { capabilities.require(SdsCapability.WATERFALL); sendNow("GST") }
     fun setWaterfallPublication(enabled: Boolean) = enqueue {
         capabilities.require(SdsCapability.WATERFALL)
@@ -165,8 +168,13 @@ class SdsScannerController(private val context: Context) : Closeable {
         try {
             val document = xmlAssembler.feed(text)
             if (document != null) {
-                val info = SdsScannerInfo.from(document)
-                state = state.copy(scannerInfo = info.properties, batteryTelemetry = info.properties["Battery"] ?: state.batteryTelemetry, status = document.command + " XML received")
+                if (document.command == "GLT") {
+                    val favorites = SdsGltFavoritesParser.parse(document)
+                    state = state.copy(favoritesRecords = favorites.records, status = "Favorites list received • " + favorites.records.size + " records")
+                } else {
+                    val info = SdsScannerInfo.from(document)
+                    state = state.copy(scannerInfo = info.properties, batteryTelemetry = info.properties["Battery"] ?: state.batteryTelemetry, status = document.command + " XML received")
+                }
                 publish()
                 return
             }
