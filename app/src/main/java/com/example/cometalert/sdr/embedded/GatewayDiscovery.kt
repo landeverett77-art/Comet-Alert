@@ -46,12 +46,14 @@ class GatewayDiscovery(context: Context) {
 
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         if (stopped.get()) return
-                        val host = info.host?.hostName ?: return
                         val attributes = if (Build.VERSION.SDK_INT >= 21) {
                             info.attributes.mapNotNull { (key, value) ->
                                 value?.toString(Charsets.UTF_8)?.let { key to it }
                             }.toMap()
                         } else emptyMap()
+                        // Prefer the explicit mDNS SRV target published in TXT metadata;
+                        // InetAddress.hostName may otherwise reverse-resolve to an IP.
+                        val host = attributes["hostname"] ?: info.host?.hostName ?: return
                         onGateway(GatewayEndpoint(host, info.port, attributes))
                     }
                 }
