@@ -138,7 +138,8 @@ class MainActivity : Activity() {
             setMultiTouchControls(true)
             controller.setZoom(16.0)
         }
-        radarView = RadarView(this)\n        statusView = TextView(this).apply {
+        radarView = RadarView(this)
+        statusView = TextView(this).apply {
             text = "COMET ALERT • INITIALIZING"
             textSize = 14f
             setTextColor(0xFF22C55E.toInt())
