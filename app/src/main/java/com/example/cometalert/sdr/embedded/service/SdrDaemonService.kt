@@ -10,10 +10,14 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.example.cometalert.sdr.embedded.usb.UsbSdrBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** Foreground lifecycle host for the fd-aware, driver-specific native SDR runtime. */
@@ -27,6 +31,11 @@ class SdrDaemonService : Service() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleLock = Any()
+
+    @Volatile
+    private var stopping = false
+    private var startupJob: Job? = null
     private var usbBridge: UsbSdrBridge? = null
     private var nativeHandle = 0L
 
@@ -58,31 +67,73 @@ class SdrDaemonService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        scope.launch {
-            try {
-                val bridge = UsbSdrBridge(this@SdrDaemonService)
-                usbBridge = bridge
-                val fd = bridge.findAndOpen() ?: error("No supported USB SDR or permission denied")
-                // Driver-specific JNI must wrap fd via libusb_wrap_sys_device and bind the
-                // resulting handle to a compatible SoapySDR device factory.
-                System.loadLibrary("comet_sdr_android")
-                nativeHandle = NativeSdrRuntime.start(fd, port, token)
-                check(nativeHandle != 0L) { "Native SDR runtime did not start" }
-            } catch (failure: Throwable) {
-                Log.e(TAG, "Unable to start embedded SDR runtime", failure)
+
+        synchronized(lifecycleLock) {
+            if (stopping) {
                 stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            if (startupJob?.isActive == true || nativeHandle != 0L) {
+                Log.w(TAG, "Ignoring duplicate start while an SDR session is active")
+                return START_NOT_STICKY
+            }
+            startupJob = scope.launch {
+                val bridge = UsbSdrBridge(this@SdrDaemonService)
+                var retainedByService = false
+                try {
+                    val fd = bridge.findAndOpen() ?: error("No supported USB SDR or permission denied")
+                    currentCoroutineContext().ensureActive()
+                    check(!stopping) { "SDR service is stopping" }
+
+                    // Driver-specific JNI must wrap fd via libusb_wrap_sys_device and bind the
+                    // resulting handle to a compatible SoapySDR device factory.
+                    System.loadLibrary("comet_sdr_android")
+                    val startedHandle = NativeSdrRuntime.start(fd, port, token)
+                    check(startedHandle != 0L) { "Native SDR runtime did not start" }
+
+                    synchronized(lifecycleLock) {
+                        if (stopping) {
+                            runCatching { NativeSdrRuntime.stop(startedHandle) }
+                        } else {
+                            nativeHandle = startedHandle
+                            usbBridge = bridge
+                            retainedByService = true
+                        }
+                    }
+                    if (!retainedByService) {
+                        Log.i(TAG, "Native runtime completed startup after service shutdown; stopped it")
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    Log.e(TAG, "Unable to start embedded SDR runtime", failure)
+                    if (!stopping) stopSelf(startId)
+                } finally {
+                    if (!retainedByService) bridge.close()
+                }
             }
         }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        if (nativeHandle != 0L) {
-            runCatching { NativeSdrRuntime.stop(nativeHandle) }
+        val handleToStop: Long
+        val bridgeToClose: UsbSdrBridge?
+        synchronized(lifecycleLock) {
+            stopping = true
+            startupJob?.cancel()
+            startupJob = null
+            handleToStop = nativeHandle
             nativeHandle = 0L
+            bridgeToClose = usbBridge
+            usbBridge = null
         }
-        usbBridge?.close()
-        usbBridge = null
+
+        if (handleToStop != 0L) {
+            runCatching { NativeSdrRuntime.stop(handleToStop) }
+                .onFailure { Log.e(TAG, "Failed to stop native SDR runtime", it) }
+        }
+        bridgeToClose?.close()
         scope.cancel()
         super.onDestroy()
     }
