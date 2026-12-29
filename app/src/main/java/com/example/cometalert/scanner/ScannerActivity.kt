@@ -315,7 +315,7 @@ class ScannerActivity : Activity() {
 
     override fun onDestroy() {
         unregisterUsbReceiver()
-        waterfallPipeline?.let { pipeline -> activityScope.launch { runCatching { pipeline.exit() } } }
+        val activeWaterfall = waterfallPipeline
         waterfallPipeline = null
         waterfallCollector?.cancel()
         waterfallCollector = null
@@ -325,7 +325,14 @@ class ScannerActivity : Activity() {
         runCatching { wavRecorder?.close() }
         wavRecorder = null
         activityScope.cancel()
-        controller.close()
+        if (activeWaterfall != null) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { activeWaterfall.exit() }
+                controller.close()
+            }
+        } else {
+            controller.close()
+        }
         super.onDestroy()
     }
 
