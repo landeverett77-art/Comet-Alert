@@ -28,7 +28,7 @@ interface RxOnlySdrAdapter : AutoCloseable {
 
     fun setRxAntenna(name: String)
     fun setRxSampleRate(rateHz: Double)
-    fun setRxCenterFrequency(frequencyHz: Long)
+    fun setRxCenterFrequency(frequencyHz: Long): Long
     fun setRxOverallGain(gainDb: Double)
     fun setRxElementGain(name: String, gainDb: Double)
 
