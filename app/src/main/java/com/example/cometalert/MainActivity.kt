@@ -79,7 +79,7 @@ class MainActivity : Activity() {
     private var locationMarker: Marker? = null
     private var cameraMonitor: CameraMonitor? = null
     private var pinnedAddress: String? = null
-    private var selectedBand = "RF"
+    private var selectedBand = "AM"
     private var alertRangeMeters = 15
     private var stationEnabled = true
     private var scanningPaused = false
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
             setPadding(12, 8, 12, 8)
         }
         linkView = TextView(this).apply {
-            text = "LINK: BLUETOOTH LE • RX ONLY     GNSS: ANDROID LOCATION"
+            text = "LINK: BLUETOOTH LE     GNSS: ANDROID LOCATION"
             textSize = 11f
             setTextColor(0xFF94A3B8.toInt())
             setPadding(12, 6, 12, 6)
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         nearLight = makeSignalLight("NEAR", false, 0xFFF59E0B.toInt())
         alertLight = makeSignalLight("ALERT", false, 0xFFEF4444.toInt())
         bandView = TextView(this).apply {
-            text = "MONITOR CATEGORY: RF • read-only"
+            text = "DISPLAY CATEGORY: RF • BLE scan is independent of RF band selection"
             textSize = 12f
             setTextColor(0xFF93C5FD.toInt())
             setPadding(12, 8, 12, 8)
@@ -231,57 +231,46 @@ class MainActivity : Activity() {
             }
         }
 
-        var tunedFrequencyHz = 145_500_000L
-        var selectedModulation = "FM"
-        var fineTuneKhz = 0
+        var tunedFrequencyHz = 27_065_000L
+        var selectedModulation = "AM"
         var squelchLevel = 4
         var receiverGain = 50
-        val tuningReadout = TextView(this).apply {
-            text = "TUNING • 145.500 MHz • FM"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF67E8F9.toInt())
-            setPadding(8, 12, 8, 8)
-        }
+        val radioDisplay = RadioDisplayView(this)
+        var selectedChannelLabel: String? = "CH 09"
+        lateinit var bandDial: BandDialView
         fun bandRangeHz(): Pair<Long, Long>? = when (selectedBand) {
             "HF" -> 3_000_000L to 30_000_000L
             "VHF" -> 30_000_000L to 300_000_000L
             "UHF" -> 300_000_000L to 3_000_000_000L
-            "FM" -> 88_000_000L to 108_000_000L
+            "FM" -> 76_000_000L to 108_000_000L
+            "AM" -> 26_965_000L to 27_405_000L
             else -> null
         }
-        fun frequencyText(hz: Long): String = String.format(java.util.Locale.US, "%.3f MHz", hz / 1_000_000.0)
         fun refreshTuningReadout() {
-            val range = bandRangeHz()
-            val status = if (range == null) "RF • RANGE REQUIRES RECEIVER PROFILE" else selectedModulation
-            tuningReadout.text = "TUNING • " + frequencyText(tunedFrequencyHz + fineTuneKhz * 1000L) +
-                " • " + status + " • " + selectedBand
+            val displayFrequency = String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0)
+            radioDisplay.setReadout(
+                displayFrequency, selectedModulation, selectedBand, "", null, selectedChannelLabel
+            )
         }
-        val frequencyDial = SeekBar(this).apply {
-            max = 1000
-            progress = 400
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val range = bandRangeHz() ?: return
-                    tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 1000L)
-                    refreshTuningReadout()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
+        lateinit var frequencyDial: FrequencyDialView
+        frequencyDial = FrequencyDialView(this, initialProgress = 2273, initiallyLocked = true) { progress ->
+            val range = bandRangeHz() ?: return@FrequencyDialView
+            val span = range.second - range.first
+            val stepHz = when (selectedBand) {
+                "AM" -> 10_000L
+                "FM" -> 100_000L
+                "HF" -> 100L
+                "VHF" -> 1_000L
+                "UHF" -> 12_500L
+                else -> 1_000L
+            }
+            val steps = (span / stepHz).coerceAtLeast(1L)
+            tunedFrequencyHz = range.first + (steps * progress / 10000L) * stepHz
+            selectedChannelLabel = if (selectedBand == "AM" && tunedFrequencyHz == 27_065_000L) "CH 09" else null
+            refreshTuningReadout()
         }
-        val fineTuneSlider = SeekBar(this).apply {
-            max = 200
-            progress = 100
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    fineTuneKhz = progress - 100
-                    refreshTuningReadout()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
+        frequencyDial.isEnabled = true
+        refreshTuningReadout()
         val modulationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -293,9 +282,20 @@ class MainActivity : Activity() {
                 setPadding(3, 3, 3, 3)
                 setOnClickListener {
                     selectedModulation = mode
+                    if (mode == "AM") {
+                        selectedBand = "AM"
+                        tunedFrequencyHz = 27_065_000L
+                        selectedChannelLabel = "CH 09"
+                        bandDial.setSelectedBand("AM")
+                        frequencyDial.setProgress(2273)
+                        frequencyDial.setLocked(true)
+                        bandView.text = "EMERGENCY PRESET • CB CH 09 • 27.065 MHz • AM"
+                    } else {
+                        selectedChannelLabel = null
+                        detailView.text = "MODULATION PROFILE: " + mode +
+                            " • staged as a UI setting; receiver hardware integration required."
+                    }
                     refreshTuningReadout()
-                    detailView.text = "MODULATION PROFILE: " + mode +
-                        " • queued as a UI setting; receiver hardware integration required."
                 }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -325,66 +325,121 @@ class MainActivity : Activity() {
         }
         val squelchSlider = settingSlider("SQUELCH", squelchLevel * 10) { squelchLevel = it / 10 }
         val gainSlider = settingSlider("RECEIVER GAIN", receiverGain) { receiverGain = it }
+        bandDial = BandDialView(this, selectedBand) { band ->
+            selectedBand = band
+            selectedChannelLabel = null
+            when (band) {
+                "AM" -> {
+                    selectedModulation = "AM"
+                    tunedFrequencyHz = 27_065_000L
+                    selectedChannelLabel = "CH 09"
+                    frequencyDial.setLocked(true)
+                    bandView.text = "EMERGENCY PRESET • CB CH 09 • 27.065 MHz • AM"
+                }
+                "FM" -> {
+                    selectedModulation = "FM"
+                    frequencyDial.setLocked(false)
+                    tunedFrequencyHz = 99_500_000L
+                    bandView.text = "FM BROADCAST • 76–108 MHz"
+                }
+                "RF" -> { frequencyDial.setLocked(false); bandView.text = "RF • GENERAL RADIO MONITORING" }
+                "UHF" -> { frequencyDial.setLocked(false); selectedModulation = "NBFM"; tunedFrequencyHz = 433_920_000L; bandView.text = "UHF • 300 MHz–3 GHz" }
+                "VHF" -> { frequencyDial.setLocked(false); selectedModulation = "NBFM"; tunedFrequencyHz = 145_500_000L; bandView.text = "VHF • 30–300 MHz" }
+                "HF" -> { frequencyDial.setLocked(false); selectedModulation = "AM"; tunedFrequencyHz = 14_200_000L; bandView.text = "HF • 3–30 MHz" }
+            }
+            val range = bandRangeHz()
+            if (range != null) {
+                tunedFrequencyHz = tunedFrequencyHz.coerceIn(range.first, range.second)
+                val progress = (((tunedFrequencyHz - range.first) * 10000L) /
+                    (range.second - range.first)).toInt()
+                frequencyDial.setProgress(progress)
+                frequencyDial.isEnabled = true
+            } else {
+                frequencyDial.isEnabled = false
+            }
+            refreshTuningReadout()
+        }
         val tuningPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(10, 8, 10, 8)
+            setPadding(8, 8, 8, 8)
             setBackgroundColor(0xFF081A30.toInt())
             addView(TextView(this@MainActivity).apply {
-                text = "RADIO TUNING • FREQUENCY / MODULATION"
+                text = "COMET ALERT • RADIO / SYSTEM SELECTOR"
                 setTextColor(0xFF67E8F9.toInt())
                 textSize = 14f
             })
-            addView(tuningReadout)
-            addView(TextView(this@MainActivity).apply {
-                text = "FREQUENCY DIAL"
-                setTextColor(0xFFB9E8FF.toInt())
+            val faceRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(bandDial, LinearLayout.LayoutParams(132, 176))
+                addView(radioDisplay, LinearLayout.LayoutParams(0, 154, 1f))
+                addView(frequencyDial, LinearLayout.LayoutParams(116, 148))
+            }
+            addView(faceRow, LinearLayout.LayoutParams(-1, 184))
+            // Three primary controls sit directly beneath the digital readout.
+            // Side margins match the two rotary controls above so this row tracks the display width.
+            val primaryControls = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                val orange = 0xFFFFB52E.toInt()
+                val darkInk = 0xFF1A1205.toInt()
+                stationButton.apply {
+                    textSize = 11f
+                    minWidth = 0
+                    minHeight = 24
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
+                }
+                addView(stationButton, LinearLayout.LayoutParams(0, 26, 1f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
+                val mainScanButton = Button(this@MainActivity).apply {
+                    text = "SCAN"
+                    textSize = 15f
+                    isAllCaps = true
+                    minWidth = 0
+                    minHeight = 26
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
+                    setOnClickListener {
+                        pauseButton.performClick()
+                        text = if (scanningPaused) "RESUME" else "SCAN"
+                    }
+                }
+                addView(mainScanButton, LinearLayout.LayoutParams(0, 26, 1.15f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
+                val sdsButton = Button(this@MainActivity).apply {
+                    text = "SDS"
+                    textSize = 12f
+                    isAllCaps = true
+                    minWidth = 0
+                    minHeight = 26
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
+                    setOnClickListener {
+                        startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
+                    }
+                }
+                addView(sdsButton, LinearLayout.LayoutParams(0, 26, 1f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
+            }
+            addView(primaryControls, LinearLayout.LayoutParams(-1, 34).apply {
+                setMargins(132, 2, 116, 6)
             })
-            addView(frequencyDial)
-            addView(TextView(this@MainActivity).apply {
-                text = "FINE TUNE • ±100 kHz"
-                setTextColor(0xFFB9E8FF.toInt())
-            })
-            addView(fineTuneSlider)
             addView(modulationRow)
             addView(squelchSlider)
             addView(gainSlider)
             addView(TextView(this@MainActivity).apply {
-                text = "Controls currently stage receiver settings only; a compatible SDR/radio backend is required to apply tuning, demodulation, gain, and squelch to hardware."
+                text = "Left: turn and click to select AM / FM / RF / UHF / VHF / HF. Right: turn to tune; click to lock or unlock tuning."
                 textSize = 11f
                 setTextColor(0xFFFFD18A.toInt())
                 setPadding(4, 8, 4, 4)
             })
-        }
-
-        val bandButtons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        listOf("HF", "VHF", "UHF", "FM", "RF").forEach { band ->
-            bandButtons.addView(Button(this).apply {
-                text = band
-                minWidth = 0
-                setPadding(6, 4, 6, 4)
-                setOnClickListener {
-                    selectedBand = band
-                    bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
-                    val range = bandRangeHz()
-                    if (range != null) {
-                        tunedFrequencyHz = when (band) {
-                            "HF" -> 14_200_000L
-                            "VHF" -> 145_500_000L
-                            "UHF" -> 433_920_000L
-                            "FM" -> 99_500_000L
-                            else -> range.first
-                        }.coerceIn(range.first, range.second)
-                        frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) / (range.second - range.first)).toInt()
-                    }
-                    fineTuneSlider.progress = 100
-                    fineTuneKhz = 0
-                    refreshTuningReadout()
-                    updateControls()
-                }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
 
         val rangeKnob = SeekBar(this).apply {
@@ -451,8 +506,11 @@ class MainActivity : Activity() {
                     detailView.text = if (found.isEmpty()) "SEARCH • No BLE advertisements detected yet."
                     else found.take(12).joinToString("\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
                 },
-                tile("SCANNER", "Pause / resume") { pauseButton.performClick() },
-                tile("MAP", "Street / Earth") { mapModeButton.performClick() }
+                tile("BLE SCAN", "Pause / resume") { pauseButton.performClick() },
+                tile("MAP", "Street / Earth") { mapModeButton.performClick() },
+                tile("SDS200", "Receiver controls") {
+                    startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
+                }
             ),
             listOf(
                 tile("CAPTURE", "Status snapshot") {
@@ -489,6 +547,13 @@ class MainActivity : Activity() {
                         "\nSelected category: " + selectedBand +
                         "\nBearing: unavailable from BLE RSSI"
                 }
+            ),
+            listOf(
+                tile("PoE", "Power telemetry") {
+                    detailView.text = """PoE MONITORING
+Status: NO VERIFIED PoE TELEMETRY SOURCE CONNECTED
+Connect a supported managed switch or powered-device telemetry source to display port power, voltage, draw, and fault state. Network connectivity alone is not PoE proof."""
+                }
             )
         )
         launcherRows.forEach { rowItems ->
@@ -502,19 +567,10 @@ class MainActivity : Activity() {
             })
         }
 
-        val scannerButton = Button(this).apply {
-            text = "SCANNER / SDS CONTROL"
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
-            }
-        }
-
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(pauseButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
+            gravity = Gravity.CENTER
+            addView(holdButton, LinearLayout.LayoutParams(-1, -2))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -530,7 +586,7 @@ class MainActivity : Activity() {
             addView(lightRow)
             addView(mapModeButton)
             addView(bandView)
-            addView(bandButtons)
+            addView(bandDial, LinearLayout.LayoutParams(-1, 190))
             addView(tuningPanel)
             addView(launcher)
             addView(controls)
@@ -686,7 +742,7 @@ class MainActivity : Activity() {
                 scanCallback
             )
             scanActive = true
-            statusView.text = "SCANNING • " + selectedBand + " CATEGORY"
+            statusView.text = "BLE SCANNING • RF BAND SELECTION DOES NOT FILTER BLE"
         } catch (_: SecurityException) {
             statusView.text = "BLUETOOTH PERMISSION REQUIRED"
         } catch (_: IllegalStateException) {
@@ -795,7 +851,7 @@ class MainActivity : Activity() {
         setSignalLight(scanLight, "SCAN", scanActive, 0xFF22C55E.toInt())
         setSignalLight(nearLight, "NEAR", selected != null && selected.meters < 50.0, 0xFFF59E0B.toInt())
         setSignalLight(alertLight, "ALERT", selected != null && selected.meters < alertRangeMeters.toDouble(), 0xFFEF4444.toInt())
-        bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only • no RF tuning"
+        bandView.text = "DISPLAY CATEGORY: " + selectedBand + " • BLE proximity only • no RF tuning"
         updateControls()
     }
 
