@@ -46,7 +46,14 @@ class JnaSoapyRxNativeBridge(
                 }
             }
         } finally {
-            lib.SoapySDRKwargs_clear(args)
+            // getHardwareInfo returns kwargs by value; clear through a reference copy.
+            val cleanup = SoapySDRKwargs().apply {
+                size = args.size
+                keys = args.keys
+                vals = args.vals
+                write()
+            }
+            lib.SoapySDRKwargs_clear(cleanup)
         }
     }
 
