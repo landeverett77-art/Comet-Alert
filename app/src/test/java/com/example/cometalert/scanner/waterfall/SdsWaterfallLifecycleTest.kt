@@ -35,7 +35,7 @@ class SdsWaterfallLifecycleTest {
 
     @Test fun unverifiedProtocolProfileCannotBeEnabledWithoutPaidKeyAndTrace() {
         val missingKey = VerifiedWaterfallProtocolProfile(
-            SdsModel.SDS200, false, "trace-001", "WTR,1", "WTR,0", "GST", { "WTP" },
+            SdsModel.SDS200, false, "trace-001", "1.26.01", "WTR,1", "WTR,0", "GST", "GWF,1,ON", { "WTP" },
             listOf("PWF,1,ON", "GWF,1,ON"), listOf("GWF,1,OFF", "PWF,1,OFF"),
             1L..2L, 1L..2L, 1L..2L, 0..1
         )
