@@ -22,7 +22,7 @@ interface RxOnlySdrAdapter : AutoCloseable {
     fun readRxFrequencyRanges(): List<FrequencyRangeDto>
     fun readRxSampleRates(): List<Double>
     fun readRxSampleRateRanges(): List<SampleRateRangeDto>
-    fun readRxOverallGainRange(): ClosedFloatingPointRange<Double>
+    fun readRxOverallGainRange(): GainElementDto
     fun readRxGainElements(): List<GainElementDto>
     fun readSupportedSampleFormats(): Set<IqSampleFormat>
 
