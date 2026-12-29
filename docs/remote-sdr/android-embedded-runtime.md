@@ -139,3 +139,43 @@ The example token must remain local; do not commit it, paste it into logs, or re
 ### Required physical sign-off
 
 Record the scanner model/firmware, USB/serial device, raw MDL/VER/GSI/PSI responses, adapter capability output, and results of the Waterfall enter/exit lifecycle test. Confirm the standard PSI/GSI polling loops are suspended during Waterfall ownership and resumed only after confirmed exit. Test disconnect/reconnect recovery and ensure no competing serial command loop runs while the waterfall stream owns the bus. No physical test result is implied by CI.
+
+
+## Android RTL-SDR native backend (no Shizuku)
+
+The Android app builds its own Bionic-compatible native RTL-SDR stack with the
+Android NDK and CMake for `arm64-v8a` and `x86_64`. It does not package or
+load a Linux/glibc desktop `librtlsdr.so`.
+
+The build pins the Android-capable RFAnalyzer librtlsdr/libusb source revision
+`d19c715823591dee1bbea0d7f375c9f6d383b826`. Its `rtlsdr_open_fd()` entry
+point wraps the descriptor with `libusb_wrap_sys_device()`, then shares the
+normal RTL2832U initialization path. The CMake target compiles the libusb
+USBFS backend and librtlsdr tuner sources with the NDK toolchain and links
+Android system libraries; Gradle packages the resulting JNI and libusb shared
+objects per ABI.
+
+At runtime, `UsbSdrBridge` requests the normal Android USB permission and
+opens the selected `UsbDevice` with `UsbManager.openDevice()`. The
+`AndroidRtlSdrNativeBridge` passes that connection's file descriptor to JNI.
+It keeps the `UsbDeviceConnection` alive until `nativeClose()` has completed
+librtlsdr/libusb teardown. The JNI surface contains only RX configuration,
+synchronous CU8 reads, and close; it has no transmit, PTT, PA, or bias-tee
+entry points.
+
+Build configuration is in `app/build.gradle.kts` and
+`app/src/main/cpp/CMakeLists.txt`. The source fork is GPL-2.0-or-later;
+retain its license and notices and review distribution obligations before
+shipping the APK. No Shizuku dependency, user service, or privileged service
+is required or included in this path.
+
+The first implementation deliberately exposes CU8 from JNI. Conversion into
+the app's existing SDRI/CS16 stream contract should occur in the Android
+adapter layer, with partial reads and cancellation represented explicitly.
+The synchronous librtlsdr read can block; production streaming must execute
+it on the dedicated SDR worker and stop/close it from the lifecycle owner.
+
+CI can validate the two ABI builds and JNI linkage, but cannot prove that a
+particular handset USB host controller, OTG adapter, or RTL-SDR dongle works.
+Physical sign-off must verify permission grant, tuner initialization, tuning,
+sample continuity, disconnect recovery, and descriptor teardown on hardware.
