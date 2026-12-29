@@ -16,6 +16,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -278,11 +279,16 @@ class MainActivity : Activity() {
             }
         }
 
+        val scannerButton = Button(this).apply {
+            text = "SCANNER"
+            setOnClickListener { startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java)) }
+        }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pauseButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
