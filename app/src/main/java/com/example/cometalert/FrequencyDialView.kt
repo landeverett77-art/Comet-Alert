@@ -30,7 +30,7 @@ class FrequencyDialView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = min(width * 0.30f, height * 0.40f).coerceAtLeast(42f)
+        val radius = min(width * 0.32f, height * 0.34f).coerceAtLeast(22f)
         canvas.drawColor(0xFF081A30.toInt())
         paint.style = Paint.Style.FILL
         paint.color = 0xFF152D49.toInt()
