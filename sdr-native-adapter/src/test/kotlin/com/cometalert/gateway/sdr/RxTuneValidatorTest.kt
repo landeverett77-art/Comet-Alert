@@ -37,4 +37,29 @@ class RxTuneValidatorTest {
   assertEquals("ELEMENT_GAIN_OUT_OF_RANGE",(validator.validate(RxTuneRequest(centerFreqHz=146_520_000L,elementGainsDb=mapOf("TUNER" to 60.0))) as TuneValidationResult.Rejected).errorCode)
   assertEquals("UNKNOWN_ANTENNA",(validator.validate(RxTuneRequest(centerFreqHz=146_520_000L,antenna="TX")) as TuneValidationResult.Rejected).errorCode)
  }
+
+    @Test
+    fun `accepts both discrete and continuous sample rate capabilities`() {
+        val discrete = validator.validate(
+            RxTuneRequest(centerFreqHz = 146_520_000L, sampleRateHz = 2_400_000.0)
+        )
+        val ranged = validator.validate(
+            RxTuneRequest(centerFreqHz = 146_520_000L, sampleRateHz = 250_000.0)
+        )
+        assertTrue(discrete is TuneValidationResult.Valid)
+        assertTrue(ranged is TuneValidationResult.Valid)
+    }
+
+    @Test
+    fun `rejects unsupported sample rate and unknown antenna`() {
+        val rate = validator.validate(
+            RxTuneRequest(centerFreqHz = 146_520_000L, sampleRateHz = 500_000.0)
+        ) as TuneValidationResult.Rejected
+        assertEquals("SAMPLE_RATE_UNSUPPORTED", rate.errorCode)
+
+        val antenna = validator.validate(
+            RxTuneRequest(centerFreqHz = 146_520_000L, antenna = "TX")
+        ) as TuneValidationResult.Rejected
+        assertEquals("UNKNOWN_ANTENNA", antenna.errorCode)
+    }
 }
