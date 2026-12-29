@@ -4,7 +4,9 @@ import asyncio, importlib, json, logging, os, secrets, socket, ssl, struct, time
 from datetime import datetime, timezone
 from typing import Any
 import jwt
-from aiohttp import WSMsgType, web\nfrom zeroconf import ServiceInfo\nfrom zeroconf.asyncio import AsyncZeroconf
+from aiohttp import WSMsgType, web
+from zeroconf import ServiceInfo
+from zeroconf.asyncio import AsyncZeroconf
 from protocol import DeviceCapabilities, ProtocolError, TxForbidden, validate_command
 
 LOG = logging.getLogger("comet.remote_sdr")
@@ -154,12 +156,59 @@ async def rx_stream(request: web.Request):
         await ws.close()
     return ws
 
+def _advertise_ip() -> str:
+    configured = os.environ.get("COMET_SDR_ADVERTISE_IP")
+    if configured:
+        return configured
+    # On multi-homed hosts set COMET_SDR_ADVERTISE_IP explicitly (e.g. usb0).
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("10.255.255.255", 1))
+            return probe.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+async def mdns_start(app: web.Application) -> None:
+    hostname = os.environ.get("COMET_SDR_ADVERTISE_HOST", socket.gethostname()).split(".")[0]
+    port = int(os.environ.get("COMET_SDR_PORT", "8443"))
+    address = _advertise_ip()
+    zeroconf = AsyncZeroconf()
+    info = ServiceInfo(
+        type_="_comet-sdr._tcp.local.",
+        name=f"CometAlert-{hostname}._comet-sdr._tcp.local.",
+        addresses=[socket.inet_aton(address)],
+        port=port,
+        properties={
+            "hardware": os.environ.get("COMET_SDR_HARDWARE", "embedded-sdr"),
+            "txSupported": "false",
+            "receiveOnlyEnforced": "true",
+        },
+        server=f"{hostname}.local.",
+    )
+    await zeroconf.async_register_service(info)
+    app["mdns_client"] = zeroconf
+    app["mdns_service"] = info
+    LOG.info("mDNS service advertised as %s at %s:%s", info.name, address, port)
+
+
+async def mdns_stop(app: web.Application) -> None:
+    zeroconf = app.get("mdns_client")
+    info = app.get("mdns_service")
+    if zeroconf is not None:
+        if info is not None:
+            await zeroconf.async_unregister_service(info)
+        await zeroconf.async_close()
+
+
 def create_app() -> web.Application:
     app=web.Application(middlewares=[auth_middleware],client_max_size=16*1024)
     app["jwt_key"]=os.environ["COMET_SDR_JWT_KEY"]
     app["jwt_issuer"]=os.environ.get("COMET_SDR_JWT_ISSUER","comet-alert-gateway")
     app["jwt_audience"]=os.environ.get("COMET_SDR_JWT_AUDIENCE","comet-alert")
-    app["backend_factory"]=os.environ["COMET_SDR_BACKEND"]\n    app.on_startup.append(mdns_start)\n    app.on_cleanup.append(mdns_stop)
+    app["backend_factory"]=os.environ["COMET_SDR_BACKEND"]
+    app.on_startup.append(mdns_start)
+    app.on_cleanup.append(mdns_stop)
     app.router.add_get("/healthz",lambda _: web.json_response({"status":"ok"}))
     app.router.add_get("/v1/capabilities",capabilities_handler)
     app.router.add_post("/v1/session",session_handler)
