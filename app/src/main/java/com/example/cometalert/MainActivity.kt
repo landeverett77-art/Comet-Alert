@@ -184,7 +184,16 @@ class MainActivity : Activity() {
             text = "STATION: ON"
             setOnClickListener {
                 stationEnabled = !stationEnabled
-                if (stationEnabled) beginMonitoringIfAllowed() else {
+                if (stationEnabled) {
+                    statusView.text = "STATION ON"
+                    monitorView.text = "FSET PAGE • MONITORING https://fset.inc"
+                    startCameraMonitor()
+                    beginMonitoringIfAllowed()
+                } else {
+                    cameraMonitor?.stop()
+                    targets.clear()
+                    pinnedAddress = null
+                    monitorView.text = "FSET PAGE • MONITOR OFF"
                     stopBleScan()
                     stopLocationUpdates()
                     statusView.text = "STATION OFF • MONITORING STOPPED"
@@ -331,8 +340,8 @@ class MainActivity : Activity() {
         super.onResume()
         map.onResume()
         activityVisible = true
-        startCameraMonitor()
-        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
+        if (stationEnabled) startCameraMonitor()
+        if (stationEnabled && hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
         ui.post(refreshRunnable)
     }
@@ -340,6 +349,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
+        ui.removeCallbacks(refreshRunnable)
         stopMonitoringResources()
         map.onPause()
         super.onPause()
@@ -423,9 +433,7 @@ class MainActivity : Activity() {
     @SuppressLint("MissingPermission")
     private fun stopBleScan() {
         try {
-            if (scanActive) scanner?.stopScan(scanCallback)
-        } catch (_: SecurityException) {
-            // Permission can be revoked while the app is open.
+            if (scanActive) runCatching { scanner?.stopScan(scanCallback) }
         } finally {
             scanActive = false
             scanner = null
@@ -540,7 +548,7 @@ class MainActivity : Activity() {
         if (cameraMonitor == null) {
             monitorView.text = "FSET PAGE • MONITORING https://fset.inc"
             cameraMonitor = CameraMonitor { targetName, reason ->
-                triggerProximityAlert("Camera Alert: " + targetName + " is " + reason)
+                triggerProximityAlert("Website Alert: " + targetName + " is " + reason)
             }
         }
         cameraMonitor?.start(intervalMs = 60_000L)
@@ -549,7 +557,7 @@ class MainActivity : Activity() {
     private fun triggerProximityAlert(message: String) {
         monitorView.text = message
         vibrate()
-        postNotification("Comet Alert • Website status", message)
+        postNotification("Comet Alert • Website status", message, WEBSITE_NOTIFICATION_ID)
     }
 
     private fun alertNewTarget(name: String, distance: Double) {
@@ -559,7 +567,7 @@ class MainActivity : Activity() {
         postNotification("Comet Alert • BLE signal detected", name + " • estimated range " + distance.toInt() + " m")
     }
 
-    private fun postNotification(title: String, message: String) {
+    private fun postNotification(title: String, message: String, id: Int = NOTIFICATION_ID) {
         if (Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
@@ -571,7 +579,7 @@ class MainActivity : Activity() {
                 .setAutoCancel(true)
                 .build()
             try {
-                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+                NotificationManagerCompat.from(this).notify(id, notification)
             } catch (_: SecurityException) {
                 // In-app alert remains available if notifications are disabled.
             }
@@ -616,6 +624,7 @@ class MainActivity : Activity() {
         const val REQUEST_NOTIFICATIONS = 101
         const val CHANNEL_ID = "comet_alert_proximity"
         const val NOTIFICATION_ID = 701
+        const val WEBSITE_NOTIFICATION_ID = 702
         const val TARGET_TIMEOUT_MS = 12_000L
     }
 }
