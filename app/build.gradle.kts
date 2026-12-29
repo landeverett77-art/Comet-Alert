@@ -38,5 +38,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    // Native Android USB serial transport for Uniden SDS-series scanners (MIT).\n    implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
 }
