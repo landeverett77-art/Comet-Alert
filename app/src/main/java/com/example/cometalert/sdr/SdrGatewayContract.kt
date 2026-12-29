@@ -1,24 +1,45 @@
 package com.example.cometalert.sdr
 
-/** Comet Alert's stable, receive-only contract for a trusted Linux SDR gateway. */
+/** Radio categories supported by the Comet Alert receive-only UI. */
 enum class RadioBand { HF, VHF, UHF, FM, RF }
 enum class SdrModulation { AM, NFM, WFM, USB, LSB, CW }
 
-data class SdrDeviceCapabilities(
-    val deviceId: String,
-    val minimumFrequencyHz: Long,
-    val maximumFrequencyHz: Long,
-    val sampleRatesHz: Set<Long>,
-    val supportedModulations: Set<SdrModulation>,
-    val maximumFftBins: Int = 8192
+/**
+ * Verified receive capabilities reported by the authenticated gateway.
+ * Frequency ranges and gain bounds must originate from live driver introspection.
+ */
+data class GatewayCapabilities(
+    val driver: String,
+    val hardware: String,
+    val serial: String,
+    val rxFrequencyRangesHz: List<LongRange>,
+    val supportedSampleRatesHz: List<Double>,
+    val gainRangeDb: ClosedFloatingPointRange<Double>,
+    val txSupported: Boolean = false,
+    val receiveOnlyEnforced: Boolean = true
 ) {
     init {
-        require(deviceId.isNotBlank())
-        require(minimumFrequencyHz > 0 && maximumFrequencyHz >= minimumFrequencyHz)
-        require(sampleRatesHz.isNotEmpty() && sampleRatesHz.all { it > 0 })
-        require(supportedModulations.isNotEmpty())
-        require(maximumFftBins in 256..65536)
+        require(driver.isNotBlank()) { "SDR driver identity is required." }
+        require(hardware.isNotBlank()) { "SDR hardware identity is required." }
+        require(rxFrequencyRangesHz.isNotEmpty()) { "At least one RX frequency range is required." }
+        require(rxFrequencyRangesHz.all { it.first > 0 && it.last >= it.first }) {
+            "RX frequency ranges must be positive and ordered."
+        }
+        require(supportedSampleRatesHz.isNotEmpty() &&
+            supportedSampleRatesHz.all { it.isFinite() && it > 0.0 }) {
+            "Supported sample rates must be finite positive values."
+        }
+        require(gainRangeDb.start.isFinite() && gainRangeDb.endInclusive.isFinite() &&
+            gainRangeDb.start <= gainRangeDb.endInclusive) { "Invalid RX gain range." }
+        require(!txSupported) { "Comet Alert gateway must never advertise TX support." }
+        require(receiveOnlyEnforced) { "Gateway must assert receive-only enforcement." }
     }
+
+    fun supportsFrequency(frequencyHz: Long): Boolean =
+        rxFrequencyRangesHz.any { frequencyHz in it }
+
+    fun supportsSampleRate(sampleRateHz: Long): Boolean =
+        supportedSampleRatesHz.any { it == sampleRateHz.toDouble() }
 }
 
 data class SdrTuneRequest(
@@ -32,29 +53,29 @@ data class SdrTuneRequest(
     val squelchDb: Double? = null
 )
 
-data class SdrSpectrumFrame(
-    val deviceId: String,
-    val timestampEpochMs: Long,
-    val centerFrequencyHz: Long,
-    val sampleRateHz: Long,
-    val binsDb: List<Float>
-)
-
-/** Rejects unsupported hardware settings before anything reaches the gateway. */
+/** Rejects unsupported settings before they reach the gateway. */
 object SdrTuneValidator {
-    fun validate(request: SdrTuneRequest, capabilities: SdrDeviceCapabilities) {
-        require(request.deviceId == capabilities.deviceId) { "Selected SDR device does not match capabilities." }
-        require(request.frequencyHz in capabilities.minimumFrequencyHz..capabilities.maximumFrequencyHz) {
-            "Frequency is outside the connected SDR's reported range."
+    fun validate(request: SdrTuneRequest, deviceId: String, capabilities: GatewayCapabilities) {
+        require(request.deviceId == deviceId) { "Selected SDR device does not match capabilities." }
+        require(capabilities.supportsFrequency(request.frequencyHz)) {
+            "Frequency is outside the connected SDR's reported RX ranges."
         }
-        require(request.sampleRateHz in capabilities.sampleRatesHz) {
+        require(capabilities.supportsSampleRate(request.sampleRateHz)) {
             "Sample rate is not reported as supported by the connected SDR."
         }
-        require(request.modulation in capabilities.supportedModulations) {
-            "Modulation is not reported as supported by the connected SDR."
+        request.bandwidthHz?.let {
+            require(it > 0 && it <= request.sampleRateHz) {
+                "Bandwidth must be positive and no greater than sample rate."
+            }
         }
-        request.bandwidthHz?.let { require(it > 0 && it <= request.sampleRateHz) { "Bandwidth must be positive and no greater than sample rate." } }
-        request.gainDb?.let { require(it.isFinite()) { "Gain must be finite." } }
+        request.gainDb?.let {
+            require(it.isFinite() && it in capabilities.gainRangeDb) {
+                "Gain is outside the connected SDR's reported gain range."
+            }
+        }
         request.squelchDb?.let { require(it.isFinite()) { "Squelch must be finite." } }
+        require(!capabilities.txSupported && capabilities.receiveOnlyEnforced) {
+            "Gateway does not satisfy the receive-only security contract."
+        }
     }
 }
