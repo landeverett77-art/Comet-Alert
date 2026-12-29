@@ -48,6 +48,61 @@ fd-aware JNI runtime source are explicit inputs; the script intentionally does n
 guess RTL-SDR, HackRF, Airspy, or another hardware driver.
 
 
+
+## LAN gateway discovery and pinned TLS
+
+Android uses `NsdManager` to discover `_comet-sdr._tcp.` and resolves the
+advertised host and port. `GatewayAutoConnector` then calls the authenticated
+capabilities endpoint through OkHttp. The resolved DNS hostname is retained for
+TLS hostname verification; do not replace it with an IP literal.
+
+A self-signed certificate needs **both** a trust anchor and a pin.
+OkHttp `CertificatePinner` alone does not bypass normal certificate-chain
+validation. Provision the gateway's public certificate to the app through the
+approved pairing/managed-provisioning path, load it with
+`GatewayHttpClient.readCertificate(inputStream)`, and pass that certificate
+plus its SPKI pin to `GatewayAutoConnector`. The client builds a dedicated
+trust store containing that certificate, retains the default hostname
+verifier, and enforces the SPKI pin. No trust-all manager or hostname bypass
+is used.
+
+Calculate the SPKI pin on the gateway:
+
+```bash
+openssl x509 -in /etc/comet-alert/gateway.crt -pubkey -noout \
+  | openssl pkey -pubin -outform DER \
+  | openssl dgst -sha256 -binary \
+  | openssl base64 -A
+```
+
+Prefix the result with `sha256/` for OkHttp's pin format. Provision the
+certificate, hostname/SAN, and pin as one authenticated pairing operation.
+On certificate/key rotation, update the trusted certificate and pin together
+before switching the gateway; support current and next pins during a planned
+rotation. Never commit the private key or embed a pin derived from an
+unverified network connection.
+
+## Direct USB Ethernet link (RNDIS / NCM)
+
+For a Linux embedded board acting as USB gadget, use CDC-NCM where supported
+or RNDIS as a compatibility fallback. Configure only one gadget function.
+The supplied `deploy/network/usb0.network` assigns the board's gadget NIC
+`192.168.77.1/24`; configure Android's USB Ethernet interface as
+`192.168.77.2/24`, with no gateway or DNS for this isolated point-to-point
+link. If the handset firmware does not expose static USB-network settings,
+use a board-side DHCP service or an approved device-management mechanism;
+an ordinary unprivileged Android app cannot assign a system interface IP.
+
+Set `COMET_SDR_ADVERTISE_IP=192.168.77.1` and
+`COMET_SDR_ADVERTISE_HOST=<certificate-SAN-hostname>` in the gateway
+environment file so mDNS advertises the USB-reachable address and TLS name.
+The gateway listens on TCP 8443; mDNS uses UDP 5353. The sidecar remains
+loopback-only on TCP 18765. See `deploy/network/README.md` and
+`deploy/systemd/README.md` for board configuration, firewall, and service
+ordering. The gateway systemd unit requires the sidecar unit; the sidecar's
+startup readiness check must succeed on 127.0.0.1:18765 before systemd starts
+the gateway.
+
 ## Bench verification
 
 ### Uniden SDS identity and status verification
