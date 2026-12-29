@@ -16,7 +16,7 @@ class BandDialView(
     initialBand: String = "RF",
     private val onBandSelected: (String) -> Unit
 ) : View(context) {
-    private val bands = listOf("HF", "VHF", "UHF", "FM", "RF")
+    private val bands = listOf("AM", "FM", "RF", "UHF", "VHF", "HF", "PoE", "DOC")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var selectedIndex = bands.indexOf(initialBand).takeIf { it >= 0 } ?: 4
 
@@ -49,7 +49,7 @@ class BandDialView(
         canvas.drawCircle(cx, cy, radius * 0.82f, paint)
 
         bands.forEachIndexed { index, band ->
-            val angle = Math.toRadians((-135.0 + index * 67.5) - 90.0)
+            val angle = Math.toRadians((-135.0 + index * (270.0 / bands.lastIndex)) - 90.0)
             val x = cx + cos(angle).toFloat() * radius * 1.13f
             val y = cy + sin(angle).toFloat() * radius * 1.13f
             paint.style = Paint.Style.FILL
@@ -70,7 +70,7 @@ class BandDialView(
         paint.strokeWidth = 2f
         paint.color = 0xFF38BDF8.toInt()
         canvas.drawCircle(cx, cy, radius * 0.48f, paint)
-        val pointerAngle = Math.toRadians((-135.0 + selectedIndex * 67.5) - 90.0)
+        val pointerAngle = Math.toRadians((-135.0 + selectedIndex * (270.0 / bands.lastIndex)) - 90.0)
         paint.strokeWidth = 5f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = 0xFF67E8F9.toInt()
@@ -83,7 +83,7 @@ class BandDialView(
         canvas.drawText(bands[selectedIndex], cx, cy + 6f, paint)
         paint.textSize = 9f
         paint.color = 0xFF7DD3FC.toInt()
-        canvas.drawText("ROTATE TO SELECT BAND", cx, height - 7f, paint)
+        canvas.drawText("TURN • CLICK SELECT", cx, height - 7f, paint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -95,16 +95,16 @@ class BandDialView(
                 var relative = degrees + 90.0
                 while (relative > 180.0) relative -= 360.0
                 while (relative < -180.0) relative += 360.0
-                val detent = (((relative + 135.0) / 67.5).toInt()).coerceIn(0, bands.lastIndex)
+                val detent = (((relative + 135.0) / (270.0 / bands.lastIndex)).toInt()).coerceIn(0, bands.lastIndex)
                 if (detent != selectedIndex) {
                     selectedIndex = detent
                     contentDescription = "Rotary band selector. Current band " + bands[selectedIndex]
-                    onBandSelected(bands[selectedIndex])
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                     invalidate()
                 }
                 return true
             }
-            MotionEvent.ACTION_UP -> { performClick(); return true }
+            MotionEvent.ACTION_UP -> { onBandSelected(bands[selectedIndex]); performClick(); return true }
             MotionEvent.ACTION_CANCEL -> return true
         }
         return true
@@ -112,6 +112,7 @@ class BandDialView(
 
     override fun performClick(): Boolean {
         super.performClick()
+        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
         return true
     }
 }
