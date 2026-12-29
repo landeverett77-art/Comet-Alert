@@ -168,6 +168,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             try {
                 check(state.connected) { "Scanner is not connected." }
                 check(waterfallBusExclusive) { "Waterfall command requires exclusive scanner bus ownership." }
+                if (command == "GST") { state = state.copy(waterfallMode = null); publish() }
                 sendNow(command)
                 if (continuation.isActive) continuation.resume(Unit)
             } catch (t: Throwable) {
