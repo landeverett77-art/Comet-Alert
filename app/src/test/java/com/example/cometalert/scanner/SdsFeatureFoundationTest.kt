@@ -27,6 +27,9 @@ class SdsFeatureFoundationTest {
         assertEquals(0..29, sds200.volumeRange)
         assertEquals(0..19, sds200.squelchRange)
         assertFalse(SdsCapability.BATTERY_GSI in sds200.capabilities)
+        assertTrue(handheld.supportsWaterfall("2.00.00"))
+        assertFalse(handheld.supportsWaterfall("1.26.01"))
+        assertFalse(handheld.supportsWaterfall(null))
     }
     @Test fun nameTagEnforcesPrintableAsciiAndLength() {
         SdsFavoritesFile.validateNameTag("Kenora Dispatch")
