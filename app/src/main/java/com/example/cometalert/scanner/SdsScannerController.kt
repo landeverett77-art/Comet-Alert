@@ -53,7 +53,7 @@ class SdsScannerController(private val context: Context) : Closeable {
     private val xmlAssembler = SdsXmlResponseAssembler()
     private val udpXmlReassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350L)
     private val udpLineReassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350L)
-    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
     @Volatile private var waterfallBusExclusive = false
@@ -306,10 +306,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
             "GWF" -> {
                 val frame = SdsGwfFrameParser.parse(text)
-                if (frame != null) {
-                    waterfallOutput.tryEmit(frame)
-                    state.copy(waterfallFrameCount = state.waterfallFrameCount + 1, status = "Waterfall frame received • 240 bins")
-                } else state.copy(status = "GWF frame rejected • expected 240 numeric bins")
+                if (frame != null) { val sequence = state.waterfallFrameCount + 1; waterfallOutput.tryEmit(frame.copy(sequence = sequence)); state.copy(waterfallFrameCount = sequence, status = "Waterfall frame received • 240 hexadecimal bins") } else state.copy(status = "GWF frame rejected • expected 240 lowercase hexadecimal bins")
             }
             "PWF" -> state.copy(status = "Waterfall publication response received")
             "GST" -> {
