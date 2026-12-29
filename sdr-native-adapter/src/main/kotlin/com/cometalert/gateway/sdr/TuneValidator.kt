@@ -49,7 +49,7 @@ class RxTuneValidator(private val capabilities:GatewayCapabilitiesDto) {
   val settledFrequency=adapter.setRxCenterFrequency(request.centerFreqHz)
   request.overallGainDb?.let(adapter::setRxOverallGain)
   request.elementGainsDb.forEach(adapter::setRxElementGain)
-  val state=SettledRxState(settledFrequency,request.sampleRateHz?:capabilities.supportedSampleRatesHz.first(),request.overallGainDb,request.elementGainsDb,request.antenna)
+  val state=SettledRxState(settledFrequency,request.sampleRateHz?:capabilities.supportedSampleRatesHz.firstOrNull()?:capabilities.sampleRateRangesHz.first().minHz,request.overallGainDb,request.elementGainsDb,request.antenna)
   onSettled(state);return state
  }
  private fun reject(status:Int,code:String,message:String)=TuneValidationResult.Rejected(status,code,message)
