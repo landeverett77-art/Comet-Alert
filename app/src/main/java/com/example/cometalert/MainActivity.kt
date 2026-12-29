@@ -507,7 +507,7 @@ class MainActivity : Activity() {
         radarView.update(selected?.meters, alertRangeMeters.toDouble())
         setSignalLight(scanLight, "SCAN", scanActive, 0xFF22C55E.toInt())
         setSignalLight(nearLight, "NEAR", selected != null && selected.meters < 50.0, 0xFFF59E0B.toInt())
-        setSignalLight(alertLight, "ALERT", selected != null && selected.meters < alertRangeMeters, 0xFFEF4444.toInt())
+        setSignalLight(alertLight, "ALERT", selected != null && selected.meters < alertRangeMeters.toDouble(), 0xFFEF4444.toInt())
         bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only • no RF tuning"
         updateControls()
         map.invalidate()
