@@ -373,20 +373,60 @@ class MainActivity : Activity() {
                 addView(frequencyDial, LinearLayout.LayoutParams(116, 148))
             }
             addView(faceRow, LinearLayout.LayoutParams(-1, 184))
-            val mainScanButton = Button(this@MainActivity).apply {
-                text = "SCAN"
-                textSize = 18f
-                isAllCaps = true
-                setTextColor(0xFF061426.toInt())
-                setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF67E8F9.toInt()))
-                minHeight = 56
-                setOnClickListener {
-                    pauseButton.performClick()
-                    text = if (scanningPaused) "RESUME SCAN" else "SCAN"
+            // Three primary controls sit directly beneath the digital readout.
+            // Side margins match the two rotary controls above so this row tracks the display width.
+            val primaryControls = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                val orange = 0xFFFFB52E.toInt()
+                val darkInk = 0xFF1A1205.toInt()
+                stationButton.apply {
+                    textSize = 11f
+                    minWidth = 0
+                    minHeight = 48
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
                 }
+                addView(stationButton, LinearLayout.LayoutParams(0, 52, 1f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
+                val mainScanButton = Button(this@MainActivity).apply {
+                    text = "SCAN"
+                    textSize = 15f
+                    isAllCaps = true
+                    minWidth = 0
+                    minHeight = 52
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
+                    setOnClickListener {
+                        pauseButton.performClick()
+                        text = if (scanningPaused) "RESUME" else "SCAN"
+                    }
+                }
+                addView(mainScanButton, LinearLayout.LayoutParams(0, 52, 1.15f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
+                val sdsButton = Button(this@MainActivity).apply {
+                    text = "SDS"
+                    textSize = 12f
+                    isAllCaps = true
+                    minWidth = 0
+                    minHeight = 52
+                    setPadding(2, 4, 2, 4)
+                    setTextColor(darkInk)
+                    setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
+                    setOnClickListener {
+                        startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
+                    }
+                }
+                addView(sdsButton, LinearLayout.LayoutParams(0, 52, 1f).apply {
+                    setMargins(2, 4, 2, 4)
+                })
             }
-            addView(mainScanButton, LinearLayout.LayoutParams(-1, 58).apply {
-                setMargins(28, 6, 28, 8)
+            addView(primaryControls, LinearLayout.LayoutParams(-1, 60).apply {
+                setMargins(132, 2, 116, 6)
             })
             addView(modulationRow)
             addView(squelchSlider)
@@ -524,18 +564,10 @@ Connect a supported managed switch or powered-device telemetry source to display
             })
         }
 
-        val scannerButton = Button(this).apply {
-            text = "SCANNER / SDS CONTROL"
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
-            }
-        }
-
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
+            gravity = Gravity.CENTER
+            addView(holdButton, LinearLayout.LayoutParams(-1, -2))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
