@@ -1,6 +1,9 @@
 package com.example.cometalert.scanner
 
 import com.example.cometalert.scanner.favorites.SdsFavoritesFile
+import com.example.cometalert.scanner.audio.Sds200AudioPipeline
+import com.example.cometalert.scanner.radioreference.RadioReferenceCredentials
+import com.example.cometalert.scanner.radioreference.RadioReferenceSoapClient
 import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
@@ -36,4 +39,20 @@ class SdsFeatureFoundationTest {
         assertFalse(runCatching { SdsFavoritesFile.validateNameTag("x".repeat(65)) }.isSuccess)
         assertFalse(runCatching { SdsFavoritesFile.validateNameTag("bad\nname") }.isSuccess)
     }
+    @Test fun sds200RtpPcmuDecoderIsModelGated() {
+        val pipeline = Sds200AudioPipeline(SdsModelCapabilities.forModel(SdsModel.SDS200))
+        val packet = byteArrayOf(0x80.toByte(), 0x00, 0x00, 0x01, 0, 0, 0, 1, 0, 0, 0, 1, 0xff.toByte())
+        val frame = pipeline.decodeRtp(packet)
+        assertEquals(1, frame.sequence)
+        assertArrayEquals(byteArrayOf(0, 0), frame.pcm16le)
+        val handheld = Sds200AudioPipeline(SdsModelCapabilities.forModel(SdsModel.SDS100))
+        assertFalse(runCatching { handheld.decodeRtp(packet) }.isSuccess)
+    }
+
+    @Test fun radioReferenceRejectsCleartextEndpoints() {
+        val credentials = RadioReferenceCredentials("app", "user", "password")
+        assertFalse(runCatching { RadioReferenceSoapClient("http://api.radioreference.com/soap2/", credentials) }.isSuccess)
+        assertTrue(runCatching { RadioReferenceSoapClient("https://api.example.invalid/soap", credentials) }.isSuccess)
+    }
+
 }
