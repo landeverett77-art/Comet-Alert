@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,26 +17,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+      - name: Build and export APK with Docker Compose
+        run: |
+          mkdir -p dist
+          docker compose run --build --rm android-apk
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-34 build-tools;34.0.0
-
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Upload debug APK
+      - name: Upload Docker Compose APK
         uses: actions/upload-artifact@v4
         with:
-          name: comet-alert-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: comet-alert-debug-apk-compose
+          path: dist/comet-alert-debug.apk
           if-no-files-found: error
