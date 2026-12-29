@@ -53,11 +53,11 @@ class SdsScannerWaterfallCommands(
     }
 
     override suspend fun suspendStatusPolling() { verifiedProfile(); controller.acquireWaterfallBus() }
-    override suspend fun enterWaterfallMode() { controller.executeWaterfallCommand(verifiedProfile().enterCommand) }
+    override suspend fun enterWaterfallMode() { controller.executeWaterfallCommand(verifiedProfile().enterCommand, responseTimeoutMs) }
 
     override suspend fun getStatus(): WaterfallStatus {
         val p = verifiedProfile()
-        controller.executeWaterfallCommand(p.statusCommand)
+        controller.executeWaterfallCommand(p.statusCommand, responseTimeoutMs)
         val state = withTimeout(responseTimeoutMs) {
             while (true) {
                 val snapshot = controller.currentState()
@@ -76,23 +76,22 @@ class SdsScannerWaterfallCommands(
         require(configuration.spanHz in p.spanHz) { "Span is outside verified model limits." }
         require(configuration.stepHz in p.stepHz) { "Step is outside verified model limits." }
         require(configuration.gain in p.gain) { "Gain is outside verified model limits." }
-        controller.executeWaterfallCommand(p.configureCommand(configuration))
+        controller.executeWaterfallCommand(p.configureCommand(configuration), responseTimeoutMs)
     }
 
-    override suspend fun startPublication() { verifiedProfile().startPublicationCommands.forEach { controller.executeWaterfallCommand(it) } }
+    override suspend fun startPublication() { verifiedProfile().startPublicationCommands.forEach { controller.executeWaterfallCommand(it, responseTimeoutMs) } }
     override suspend fun getFrame(): IntArray? {
         val p = verifiedProfile()
-        val previousSequence = controller.currentState().waterfallFrameCount
-        controller.executeWaterfallCommand(p.frameRequestCommand)
-        return controller.waterfallFrames.first { it.sequence > previousSequence }.bins
+        val response = controller.executeWaterfallCommand(p.frameRequestCommand, responseTimeoutMs)
+        return SdsGwfFrameParser.parse(response)?.bins
     }
-    override suspend fun stopPublication() { verifiedProfile().stopPublicationCommands.forEach { controller.executeWaterfallCommand(it) } }
-    override suspend fun exitWaterfallMode() { controller.executeWaterfallCommand(verifiedProfile().exitCommand) }
+    override suspend fun stopPublication() { verifiedProfile().stopPublicationCommands.forEach { controller.executeWaterfallCommand(it, responseTimeoutMs) } }
+    override suspend fun exitWaterfallMode() { controller.executeWaterfallCommand(verifiedProfile().exitCommand, responseTimeoutMs) }
     override suspend fun restoreScanPolling() = controller.releaseWaterfallBus()
 
     override suspend fun awaitScanOrHoldState() {
         val p = verifiedProfile()
-        controller.executeWaterfallCommand(p.statusCommand)
+        controller.executeWaterfallCommand(p.statusCommand, responseTimeoutMs)
         withTimeout(responseTimeoutMs) {
             while (controller.currentState().waterfallMode == null || controller.currentState().waterfallMode == "1") delay(40)
         }
