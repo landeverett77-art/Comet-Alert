@@ -57,3 +57,8 @@ The same report lists observed span values from 360 kHz through 17.28 MHz; it do
 This is third-party corroboration, not raw evidence captured from the user's scanners. It may guide parser and polling design, but it does not authorize a production protocol profile or remove the fail-closed gate.
 
 Reference: https://github.com/stevenboyd78/sdsctl/blob/main/docs/daemon-waterfall.md and https://github.com/stevenboyd78/sdsctl/blob/main/docs/advanced-protocol-research.md
+## Official command specification clarification
+
+Uniden's SDS Series Remote Command Specification V2.00 is dated 2025-07-07 and covers SDS100, SDS200, and SDS150. V2.00 is the remote-command specification revision; the separate VER response returns the scanner firmware string. Do not interpret the specification revision as a scanner firmware minimum. The specification lists JPM WF_MODE as reserved, so it does not establish a supported remote mode-enter/mode-exit sequence. Its GST section defines WF_MODE values 0 (normal), 1 (Waterfall), and 2 (menu/direct entry), and the PWF/GWF sections define type-1 displayed FFT as 240 values. The specification does not define calibrated dBm/RSSI scale.
+
+Official Uniden V2.00 PDF: https://info.uniden.com/twiki/pub/UnidenMan4/SDS100FirmwareUpdate/SDS_Series_RemoteCommand_Specification_V2_00.pdf
