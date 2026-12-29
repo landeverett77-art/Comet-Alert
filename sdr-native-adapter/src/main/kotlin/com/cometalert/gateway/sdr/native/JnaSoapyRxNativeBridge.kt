@@ -81,7 +81,7 @@ class JnaSoapyRxNativeBridge(
 
     override fun listGains(deviceHandle: Long, direction: Int, channel: Int): List<String> {
         requireRx(direction); val n = LongByReference()
-        return strings(lib.SoapySDRDevice_listGains(Pointer(deviceHandle), RX, channel, n), n.value)
+        return strings(lib.SoapySDRDevice_listGains(Pointer(deviceHandle), RX, channel, n), n.value.toInt())
     }
 
     override fun getElementGainRange(deviceHandle: Long, direction: Int, channel: Int, name: String): GainElementDto {
