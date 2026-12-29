@@ -46,7 +46,7 @@ class MediaTekFmHardwareSource(context: Context) {
         return if (api == null) {
             MediaTekRfTelemetry(status = "vendor_fm_api_unavailable")
         } else {
-            MediaTekRfTelemetry(hardwareAvailable = true, status = "api_present_not_opened")
+            MediaTekRfTelemetry(hardwareAvailable = false, status = "api_present_not_opened")
         }.also { telemetry = it }
     }
 
@@ -63,8 +63,14 @@ class MediaTekFmHardwareSource(context: Context) {
                     check(api.openDev()) { "MediaTek FM openDev failed" }
                     opened = true
                     native = api
-                    check(api.powerUp(targetFreqHz / 1_000_000.0f)) {
-                        "MediaTek FM powerUp failed"
+                    val powered = runCatching {
+                        api.powerUp(targetFreqHz / 1_000_000.0f)
+                    }.getOrDefault(false)
+                    if (!powered) {
+                        runCatching { api.closeDev() }
+                        opened = false
+                        native = null
+                        error("MediaTek FM powerUp failed")
                     }
                     // RDS is optional; failure does not disable FM reception.
                     runCatching { api.setRds(true) }
