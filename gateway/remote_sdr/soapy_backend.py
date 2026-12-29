@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import Any, Awaitable, Callable
 
 from adapter_client import IqFrameHeader, SDRI_HEADER_SIZE, SoapyRxAdapterClient
@@ -17,12 +18,13 @@ class SoapySidecarBackend:
     async def list_devices(self) -> list[dict[str, Any]]:
         raw = await self.client.get_capabilities()
         identity = raw.get("identity", {})
+        stable_id = "soapy-" + hashlib.sha256("|".join(str(identity.get(k, "")) for k in ("driver", "hardware", "serial")).encode()).hexdigest()[:16]
         ranges = raw.get("rxFrequencyRangesHz", [])
         rates = raw.get("supportedSampleRatesHz", [])
         if not ranges or not rates:
             raise ValueError("Sidecar returned incomplete live RX capabilities")
         return [{
-            "deviceId": raw.get("deviceId") or identity.get("serial") or identity.get("hardware"),
+            "deviceId": raw.get("deviceId") or stable_id,
             "driver": identity.get("driver", ""),
             "hardware": identity.get("hardware", ""),
             "serial": identity.get("serial", ""),
