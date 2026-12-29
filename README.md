@@ -13,9 +13,11 @@ Comet Alert is an Android read-only proximity dashboard. It uses the phone's loc
 - Radio category labels: HF, VHF, UHF, FM, and RF.
 
 ## Map providers
-- OpenStreetMap remains embedded in Comet Alert as the live dashboard map and works without a key.
-- The Earth / Satellite button opens the installed Google Maps app at the phone's current location in satellite imagery mode. Google Maps supplies its own aerial imagery, terrain context, roads, and landmarks.
-- No Google Maps SDK dependency, API key, or billing setup is required by Comet Alert for this handoff. Satellite imagery availability depends on the installed Maps app and network coverage.
+- Google Maps is embedded directly in the Comet Alert dashboard using the Google Maps Android SDK. The dashboard map no longer uses OpenStreetMap or launches the separate Google Maps app.
+- Tap the map mode control to cycle through Street, Satellite / Earth, and Terrain.
+- The map centers on the phone's current GPS/network location and displays a phone-location marker. BLE beacon range remains an estimate and does not provide beacon coordinates.
+- A Google Maps Platform API key is required. Set the `MAPS_API_KEY` environment variable for local Docker builds, or pass `-PMAPS_API_KEY=YOUR_KEY` to Gradle. For GitHub Actions, add a repository Actions secret named `MAPS_API_KEY`. Restrict the key to the Android app package and signing certificate, and enable the Maps SDK for Android in the associated Google Cloud project. Google Maps Platform billing and usage terms apply.
+- The embedded map requires network access and a valid, enabled API key.
 
 ## Hardware and location limits
 - BLE RSSI does not reveal beacon GPS coordinates. The map pin marks this phone, not the beacon.
