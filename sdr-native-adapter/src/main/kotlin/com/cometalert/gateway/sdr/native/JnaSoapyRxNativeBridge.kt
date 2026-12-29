@@ -55,8 +55,8 @@ class JnaSoapyRxNativeBridge(
     }
 
     override fun getFrequencyRange(deviceHandle: Long, direction: Int, channel: Int): List<FrequencyRangeDto> {
-        requireRx(direction); val n = IntByReference()
-        return ranges(lib.SoapySDRDevice_getFrequencyRange(Pointer(deviceHandle), RX, channel, n), n.value)
+        requireRx(direction); val n = LongByReference()
+        return ranges(lib.SoapySDRDevice_getFrequencyRange(Pointer(deviceHandle), RX, channel, n), n.value.toInt())
             .map { FrequencyRangeDto(it.minimum.toLong(), it.maximum.toLong(), it.step.takeIf { s -> s >= 1.0 }?.toLong() ?: 1L) }
     }
 
@@ -124,7 +124,7 @@ class JnaSoapyRxNativeBridge(
 
     override fun setupRxStream(deviceHandle: Long, format: IqSampleFormat, channels: IntArray): Long {
         require(channels.isNotEmpty())
-        val stream = lib.SoapySDRDevice_setupStream(Pointer(deviceHandle), RX, format.name, channels, channels.size, SoapySDRKwargs.ByValue())
+        val stream = lib.SoapySDRDevice_setupStream(Pointer(deviceHandle), RX, format.name, channels, channels.size, SoapySDRKwargs())
             ?: error("RX stream setup failed: ${lastError()}")
         return Pointer.nativeValue(stream)
     }
@@ -176,8 +176,4 @@ class JnaSoapyRxNativeBridge(
         } finally { lib.SoapySDR_free(ptr) }
     }
 
-    /** JNA representation of void ** containing the single direct DMA buffer pointer. */
-    private class MemoryPointerArray(pointer: Pointer) : com.sun.jna.Memory(com.sun.jna.Native.POINTER_SIZE.toLong()) {
-        init { setPointer(0, pointer) }
-    }
 }
