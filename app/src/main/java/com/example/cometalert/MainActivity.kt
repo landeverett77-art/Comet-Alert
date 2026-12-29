@@ -16,7 +16,6 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -32,7 +31,6 @@ import android.os.Vibrator
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
