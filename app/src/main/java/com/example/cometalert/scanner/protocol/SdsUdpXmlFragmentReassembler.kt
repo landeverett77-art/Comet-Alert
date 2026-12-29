@@ -32,7 +32,7 @@ class SdsUdpXmlFragmentReassembler(
      */
     @Synchronized
     fun feed(fragment: String, nowMs: Long = System.currentTimeMillis()): List<String>? {
-        if (activeCommand != null && nowMs - startedAt > timeoutMs) {
+        if ((activeCommand != null || wire.isNotEmpty()) && nowMs - startedAt > timeoutMs) {
             reset()
             throw IllegalStateException("SDS UDP XML fragment timed out.")
         }
