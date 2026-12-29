@@ -9,6 +9,10 @@ IQ payload; it does not introduce a competing decoder or network client.
 
 - The geofence center is hard-coded to 49.7670, -94.4894 (Kenora).
 - The radius is fixed at exactly 30,000 metres (30 km).
+- A deterministic Haversine calculation uses the mean Earth radius and
+  validates latitude/longitude bounds before checking the boundary.
+- The 30 km edge is inclusive; any calculated distance greater than 30,000 m
+  is outside the monitored area.
 - Callers cannot supply alternate coordinates or change the radius.
 - The current device location is still obtained at runtime and must be
   permission-granted; the fixed coordinates define the monitored area, not
