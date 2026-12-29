@@ -8,6 +8,20 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import com.example.cometalert.scanner.favorites.SdsFavoritesFile
+import com.example.cometalert.scanner.audio.Sds200AudioPipeline
+import com.example.cometalert.scanner.audio.Sds200RtspAudioSession
+import com.example.cometalert.scanner.audio.SdsWavRecorder
+import com.example.cometalert.scanner.protocol.SdsModel
+import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import java.io.File
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +41,11 @@ class ScannerActivity : Activity() {
     private lateinit var hostInput: EditText
     private var pendingUsbIndex = 0
     private var receiverRegistered = false
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var audioSession: Sds200RtspAudioSession? = null
+    private var audioCollector: Job? = null
+    private var wavRecorder: SdsWavRecorder? = null
+    private var recordingFile: File? = null
 
     private val usbPermissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -66,6 +85,8 @@ class ScannerActivity : Activity() {
             addView(actionButton("CONNECT USB SCANNER") { requestUsbConnection() })
             addView(hostInput)
             addView(actionButton("CONNECT SDS200 ON PRIVATE LAN") { controller.connectSds200Lan(hostInput.text.toString()) })
+            addView(actionButton("START SDS200 AUDIO / WAV RECORDING") { startAudioRecording() })
+            addView(actionButton("STOP AUDIO / FINALIZE WAV") { stopAudioRecording() })
             addView(actionButton("REFRESH STATUS") { controller.refresh() })
             addView(actionButton("START LIVE PSI TELEMETRY") { controller.startLiveTelemetry(500) })
             addView(actionButton("STOP LIVE PSI TELEMETRY") { controller.stopLiveTelemetry() })
@@ -88,6 +109,62 @@ class ScannerActivity : Activity() {
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         setOnClickListener { try { action() } catch (t: Throwable) { status.text = t.message ?: "Scanner action failed" } }
+    }
+
+    private fun startAudioRecording() {
+        if (controller.currentState().model != SdsModel.SDS200.name) {
+            status.text = "AUDIO UNAVAILABLE • connect and identify an SDS200 first"
+            return
+        }
+        if (audioSession != null) {
+            status.text = "AUDIO SESSION ALREADY ACTIVE"
+            return
+        }
+        val host = hostInput.text.toString().trim()
+        if (host.isBlank()) {
+            status.text = "ENTER THE SDS200 PRIVATE-LAN ADDRESS FIRST"
+            return
+        }
+        val capabilities = SdsModelCapabilities.forModel(SdsModel.SDS200)
+        val pipeline = Sds200AudioPipeline(capabilities)
+        val session = Sds200RtspAudioSession(host, pipeline, activityScope)
+        val directory = getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: filesDir
+        val file = File(directory, "comet-sds200-${System.currentTimeMillis()}.wav")
+        val recorder = SdsWavRecorder(file)
+        audioCollector = activityScope.launch(Dispatchers.IO) {
+            pipeline.frames.collect { frame -> recorder.write(frame) }
+        }
+        activityScope.launch {
+            try {
+                session.start()
+                audioSession = session
+                wavRecorder = recorder
+                recordingFile = file
+                status.text = "SDS200 AUDIO CONNECTED • RECORDING WAV"
+            } catch (t: Throwable) {
+                audioCollector?.cancel()
+                runCatching { recorder.close() }
+                session.close()
+                status.text = "SDS200 AUDIO ERROR • ${t.message ?: "RTSP connection failed"}"
+            }
+        }
+    }
+
+    private fun stopAudioRecording() {
+        val session = audioSession
+        if (session == null) {
+            status.text = "NO SDS200 AUDIO SESSION IS ACTIVE"
+            return
+        }
+        activityScope.launch {
+            runCatching { session.stop() }
+            audioCollector?.cancelAndJoin()
+            audioCollector = null
+            runCatching { wavRecorder?.close() }
+            wavRecorder = null
+            audioSession = null
+            status.text = "WAV RECORDING SAVED • ${recordingFile?.absolutePath ?: "file finalized"}"
+        }
     }
 
     private fun openFavoritesFile() {
@@ -137,6 +214,12 @@ class ScannerActivity : Activity() {
 
     override fun onDestroy() {
         unregisterUsbReceiver()
+        audioSession?.close()
+        audioSession = null
+        audioCollector?.cancel()
+        runCatching { wavRecorder?.close() }
+        wavRecorder = null
+        activityScope.cancel()
         controller.close()
         super.onDestroy()
     }
