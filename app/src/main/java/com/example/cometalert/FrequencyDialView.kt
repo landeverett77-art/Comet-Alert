@@ -79,7 +79,7 @@ class FrequencyDialView(
             val cx = width / 2f
             val cy = height / 2f
             val degrees = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble()))
-            var relative = degrees + 135.0
+            var relative = degrees - 135.0
             while (relative < 0.0) relative += 360.0
             while (relative >= 360.0) relative -= 360.0
             val clamped = relative.coerceIn(0.0, 270.0)
