@@ -46,3 +46,33 @@ Run `scripts/setup_android_sdr.sh` with Android NDK and CMake installed. It buil
 libusb and SoapySDR core for arm64-v8a. A selected Soapy driver source tree and the
 fd-aware JNI runtime source are explicit inputs; the script intentionally does not
 guess RTL-SDR, HackRF, Airspy, or another hardware driver.
+
+
+## Bench verification
+
+### Uniden serial identity/status smoke test
+
+The read-only serial smoke test sends the scanner query commands `MDL`, `VER`, `GSI`, and `PSI` at 115200 baud. It does not send Waterfall entry, tuning, memory-write, or transmit commands.
+
+```bash
+python -m pip install pyserial
+python scripts/verify_uniden_serial.py --port /dev/ttyACM0
+```
+
+On Windows, pass the assigned `COMx` port; on macOS, pass the `/dev/cu.usbmodem*` device. The script prints each raw ASCII response and reports an empty response distinctly. Run only against a scanner whose serial command set documents these query commands.
+
+### Start the local native adapter
+
+Build the JVM distribution, provide a fresh local-only token, and start the adapter:
+
+```bash
+./gradlew :sdr-native-adapter:installDist
+export SDR_ADAPTER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+./sdr-native-adapter/build/install/sdr-native-adapter/bin/sdr-native-adapter
+```
+
+The example token must remain local; do not commit it, paste it into logs, or reuse it outside this verification session. The adapter listens on loopback by default (127.0.0.1:18765). A successful process start is not proof that the SDR hardware opened successfully: confirm the detected driver, hardware, serial, formats, and RX-only capability log lines.
+
+### Required physical sign-off
+
+Record the scanner model/firmware, USB/serial device, raw MDL/VER/GSI/PSI responses, adapter capability output, and results of the Waterfall enter/exit lifecycle test. Confirm the standard PSI/GSI polling loops are suspended during Waterfall ownership and resumed only after confirmed exit. Test disconnect/reconnect recovery and ensure no competing serial command loop runs while the waterfall stream owns the bus. No physical test result is implied by CI.
