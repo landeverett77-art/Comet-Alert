@@ -233,55 +233,33 @@ class MainActivity : Activity() {
 
         var tunedFrequencyHz = 145_500_000L
         var selectedModulation = "FM"
-        var fineTuneKhz = 0
         var squelchLevel = 4
         var receiverGain = 50
-        val tuningReadout = TextView(this).apply {
-            text = "TUNING • 145.500 MHz • FM"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF67E8F9.toInt())
-            setPadding(8, 12, 8, 8)
-        }
+        val radioDisplay = RadioDisplayView(this)
         fun bandRangeHz(): Pair<Long, Long>? = when (selectedBand) {
             "HF" -> 3_000_000L to 30_000_000L
             "VHF" -> 30_000_000L to 300_000_000L
             "UHF" -> 300_000_000L to 3_000_000_000L
-            "FM" -> 88_000_000L to 108_000_000L
+            "FM" -> 76_000_000L to 108_000_000L
             else -> null
         }
-        fun frequencyText(hz: Long): String = String.format(java.util.Locale.US, "%.3f MHz", hz / 1_000_000.0)
         fun refreshTuningReadout() {
-            val range = bandRangeHz()
-            val status = if (range == null) "RF • RANGE REQUIRES RECEIVER PROFILE" else selectedModulation
-            tuningReadout.text = "TUNING • " + frequencyText(tunedFrequencyHz + fineTuneKhz * 1000L) +
-                " • " + status + " • " + selectedBand
+            radioDisplay.setReadout(
+                String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0),
+                selectedModulation,
+                selectedBand,
+                "RX",
+                null
+            )
         }
-        val frequencyDial = SeekBar(this).apply {
-            max = 1000
-            progress = 400
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val range = bandRangeHz() ?: return
-                    tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 1000L)
-                    refreshTuningReadout()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
+        lateinit var frequencyDial: FrequencyDialView
+        frequencyDial = FrequencyDialView(this, 4000) { progress ->
+            val range = bandRangeHz() ?: return@FrequencyDialView
+            tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 10000L)
+            refreshTuningReadout()
         }
-        val fineTuneSlider = SeekBar(this).apply {
-            max = 200
-            progress = 100
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    fineTuneKhz = progress - 100
-                    refreshTuningReadout()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
+        frequencyDial.isEnabled = selectedBand != "RF"
+        refreshTuningReadout()
         val modulationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -334,17 +312,12 @@ class MainActivity : Activity() {
                 setTextColor(0xFF67E8F9.toInt())
                 textSize = 14f
             })
-            addView(tuningReadout)
+            addView(radioDisplay, LinearLayout.LayoutParams(-1, 112))
             addView(TextView(this@MainActivity).apply {
-                text = "FREQUENCY DIAL"
+                text = "ROTARY TUNING • FINE MOVEMENTS CHANGE FREQUENCY"
                 setTextColor(0xFFB9E8FF.toInt())
             })
-            addView(frequencyDial)
-            addView(TextView(this@MainActivity).apply {
-                text = "FINE TUNE • ±100 kHz"
-                setTextColor(0xFFB9E8FF.toInt())
-            })
-            addView(fineTuneSlider)
+            addView(frequencyDial, LinearLayout.LayoutParams(-1, 190))
             addView(modulationRow)
             addView(squelchSlider)
             addView(gainSlider)
@@ -369,11 +342,12 @@ class MainActivity : Activity() {
                     "FM" -> 99_500_000L
                     else -> range.first
                 }.coerceIn(range.first, range.second)
-                frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) /
-                    (range.second - range.first)).toInt()
+                frequencyDial.setProgress((((tunedFrequencyHz - range.first) * 10000L) /
+                    (range.second - range.first)).toInt())
+                frequencyDial.isEnabled = true
+            } else {
+                frequencyDial.isEnabled = false
             }
-            fineTuneSlider.progress = 100
-            fineTuneKhz = 0
             refreshTuningReadout()
         }
 
