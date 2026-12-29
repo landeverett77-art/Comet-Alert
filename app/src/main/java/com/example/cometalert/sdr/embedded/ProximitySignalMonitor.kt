@@ -7,30 +7,29 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * Kenora-only receive watch. The geofence is centered on Kenora, Ontario;
- * callers cannot move the target to another city or enlarge the service area.
+ * Kenora-only receive watch. The geofence is centered on Kenora, Ontario,
+ * with a fixed 30 km radius. Callers cannot move or enlarge the boundary.
  */
 data class ProximityWatchTarget(
     val id: String,
     val label: String,
     val centerFreqHz: Long,
-    val radiusMeters: Float = KENORA_MAX_RADIUS_METERS,
     val squelchThresholdDbfs: Float = -45.0f
 ) {
     val latitude: Double get() = KENORA_LATITUDE
     val longitude: Double get() = KENORA_LONGITUDE
+    val radiusMeters: Float get() = KENORA_RADIUS_METERS
 
     init {
         require(id.isNotBlank())
         require(centerFreqHz > 0L)
-        require(radiusMeters.isFinite() && radiusMeters in 1f..KENORA_MAX_RADIUS_METERS)
         require(squelchThresholdDbfs.isFinite() && squelchThresholdDbfs in -120f..0f)
     }
 
     companion object {
         const val KENORA_LATITUDE = 49.7670
         const val KENORA_LONGITUDE = -94.4894
-        const val KENORA_MAX_RADIUS_METERS = 5_000f
+        const val KENORA_RADIUS_METERS = 30_000f
     }
 }
 
@@ -74,7 +73,9 @@ class ProximitySignalMonitor(
             ProximityWatchTarget.KENORA_LONGITUDE, distance
         )
         val distanceMeters = distance[0]
-        if (!distanceMeters.isFinite() || distanceMeters > target.radiusMeters) {
+        if (!distanceMeters.isFinite() ||
+            distanceMeters > ProximityWatchTarget.KENORA_RADIUS_METERS
+        ) {
             reset()
             return null
         }
