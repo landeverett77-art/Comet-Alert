@@ -231,43 +231,47 @@ class MainActivity : Activity() {
             }
         }
 
-        var tunedFrequencyHz = 145_500_000L
-        var selectedModulation = "FM"
+        var tunedFrequencyHz = 27_065_000L
+        var selectedModulation = "AM"
         var squelchLevel = 4
         var receiverGain = 50
         val radioDisplay = RadioDisplayView(this)
-        var selectedChannelLabel: String? = null
+        var selectedChannelLabel: String? = "CH 09"
         lateinit var bandDial: BandDialView
         fun bandRangeHz(): Pair<Long, Long>? = when (selectedBand) {
             "HF" -> 3_000_000L to 30_000_000L
             "VHF" -> 30_000_000L to 300_000_000L
             "UHF" -> 300_000_000L to 3_000_000_000L
             "FM" -> 76_000_000L to 108_000_000L
+            "AM" -> 26_965_000L to 27_405_000L
             else -> null
         }
         fun refreshTuningReadout() {
+            val displayFrequency = if (selectedBand == "PoE" || selectedBand == "DOC") {
+                selectedBand
+            } else String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0)
             radioDisplay.setReadout(
-                String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0),
-                selectedModulation,
-                selectedBand,
-                "",
-                null,
-                selectedChannelLabel
+                displayFrequency, selectedModulation, selectedBand, "", null, selectedChannelLabel
             )
         }
         lateinit var frequencyDial: FrequencyDialView
-        frequencyDial = FrequencyDialView(this, 4000) { progress ->
+        frequencyDial = FrequencyDialView(this, 0) { progress ->
             val range = bandRangeHz() ?: return@FrequencyDialView
-            tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 10000L)
-            if (tunedFrequencyHz != 27_065_000L || selectedModulation != "AM") {
-                selectedChannelLabel = null
-                if (selectedModulation == "AM" && tunedFrequencyHz != 27_065_000L) {
-                    bandView.text = "HF AM • MANUAL FREQUENCY"
-                }
+            val span = range.second - range.first
+            val stepHz = when (selectedBand) {
+                "AM" -> 10_000L
+                "FM" -> 100_000L
+                "HF" -> 100L
+                "VHF" -> 1_000L
+                "UHF" -> 12_500L
+                else -> 1_000L
             }
+            val steps = (span / stepHz).coerceAtLeast(1L)
+            tunedFrequencyHz = range.first + (steps * progress / 10000L) * stepHz
+            selectedChannelLabel = if (selectedBand == "AM" && tunedFrequencyHz == 27_065_000L) "CH 09" else null
             refreshTuningReadout()
         }
-        frequencyDial.isEnabled = selectedBand != "RF"
+        frequencyDial.isEnabled = true
         refreshTuningReadout()
         val modulationRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -280,20 +284,15 @@ class MainActivity : Activity() {
                 setPadding(3, 3, 3, 3)
                 setOnClickListener {
                     selectedModulation = mode
-                    selectedChannelLabel = null
                     if (mode == "AM") {
-                        selectedBand = "HF"
+                        selectedBand = "AM"
                         tunedFrequencyHz = 27_065_000L
                         selectedChannelLabel = "CH 09"
-                        bandDial.setSelectedBand("HF")
-                        val range = bandRangeHz()!!
-                        frequencyDial.setProgress(
-                            (((tunedFrequencyHz - range.first) * 10000L) /
-                                (range.second - range.first)).toInt()
-                        )
+                        bandDial.setSelectedBand("AM")
+                        frequencyDial.setProgress(0)
                         bandView.text = "CB CHANNEL 9 • 27.065 MHz • AM"
-                        detailView.text = "CHANNEL 9 PRESET SELECTED • AM • 27.065 MHz • receiver tuning requires a compatible connected receiver."
                     } else {
+                        selectedChannelLabel = null
                         detailView.text = "MODULATION PROFILE: " + mode +
                             " • staged as a UI setting; receiver hardware integration required."
                     }
@@ -327,53 +326,66 @@ class MainActivity : Activity() {
         }
         val squelchSlider = settingSlider("SQUELCH", squelchLevel * 10) { squelchLevel = it / 10 }
         val gainSlider = settingSlider("RECEIVER GAIN", receiverGain) { receiverGain = it }
-        val tuningPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(10, 8, 10, 8)
-            setBackgroundColor(0xFF081A30.toInt())
-            addView(TextView(this@MainActivity).apply {
-                text = "RADIO TUNING • FREQUENCY / MODULATION"
-                setTextColor(0xFF67E8F9.toInt())
-                textSize = 14f
-            })
-            addView(radioDisplay, LinearLayout.LayoutParams(-1, 112))
-            addView(TextView(this@MainActivity).apply {
-                text = "ROTARY TUNING • FINE MOVEMENTS CHANGE FREQUENCY"
-                setTextColor(0xFFB9E8FF.toInt())
-            })
-            addView(frequencyDial, LinearLayout.LayoutParams(-1, 190))
-            addView(modulationRow)
-            addView(squelchSlider)
-            addView(gainSlider)
-            addView(TextView(this@MainActivity).apply {
-                text = "Controls currently stage receiver settings only; a compatible SDR/radio backend is required to apply tuning, demodulation, gain, and squelch to hardware."
-                textSize = 11f
-                setTextColor(0xFFFFD18A.toInt())
-                setPadding(4, 8, 4, 4)
-            })
-        }
-
         bandDial = BandDialView(this, selectedBand) { band ->
             selectedBand = band
             selectedChannelLabel = null
-            bandView.text = "DISPLAY CATEGORY: " + selectedBand +
-                " • BLE proximity remains independent of RF band selection"
+            when (band) {
+                "AM" -> {
+                    selectedModulation = "AM"
+                    tunedFrequencyHz = 27_065_000L
+                    selectedChannelLabel = "CH 09"
+                    bandView.text = "CB CHANNEL 9 • 27.065 MHz • AM"
+                }
+                "FM" -> {
+                    selectedModulation = "FM"
+                    tunedFrequencyHz = 99_500_000L
+                    bandView.text = "FM BROADCAST • 76–108 MHz"
+                }
+                "RF" -> bandView.text = "RF • GENERAL RADIO MONITORING"
+                "UHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 433_920_000L; bandView.text = "UHF • 300 MHz–3 GHz" }
+                "VHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 145_500_000L; bandView.text = "VHF • 30–300 MHz" }
+                "HF" -> { selectedModulation = "AM"; tunedFrequencyHz = 14_200_000L; bandView.text = "HF • 3–30 MHz" }
+                "PoE" -> { selectedModulation = "DATA"; bandView.text = "PoE • POWER OVER ETHERNET TELEMETRY" }
+                "DOC" -> { selectedModulation = "DATA"; bandView.text = "DOC • DOCUMENT / STATUS VIEW" }
+            }
             val range = bandRangeHz()
             if (range != null) {
-                tunedFrequencyHz = when (band) {
-                    "HF" -> 14_200_000L
-                    "VHF" -> 145_500_000L
-                    "UHF" -> 433_920_000L
-                    "FM" -> 99_500_000L
-                    else -> range.first
-                }.coerceIn(range.first, range.second)
-                frequencyDial.setProgress((((tunedFrequencyHz - range.first) * 10000L) /
-                    (range.second - range.first)).toInt())
+                tunedFrequencyHz = tunedFrequencyHz.coerceIn(range.first, range.second)
+                val progress = (((tunedFrequencyHz - range.first) * 10000L) /
+                    (range.second - range.first)).toInt()
+                frequencyDial.setProgress(progress)
                 frequencyDial.isEnabled = true
             } else {
                 frequencyDial.isEnabled = false
             }
             refreshTuningReadout()
+        }
+        val tuningPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 8, 8, 8)
+            setBackgroundColor(0xFF081A30.toInt())
+            addView(TextView(this@MainActivity).apply {
+                text = "COMET ALERT • RADIO / SYSTEM SELECTOR"
+                setTextColor(0xFF67E8F9.toInt())
+                textSize = 14f
+            })
+            val faceRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(bandDial, LinearLayout.LayoutParams(104, 150))
+                addView(radioDisplay, LinearLayout.LayoutParams(0, 142, 1f))
+                addView(frequencyDial, LinearLayout.LayoutParams(84, 124))
+            }
+            addView(faceRow, LinearLayout.LayoutParams(-1, 154))
+            addView(modulationRow)
+            addView(squelchSlider)
+            addView(gainSlider)
+            addView(TextView(this@MainActivity).apply {
+                text = "Left: turn and click to select AM / FM / RF / UHF / VHF / HF / PoE / DOC. Right: turn to tune; click to lock or unlock tuning."
+                textSize = 11f
+                setTextColor(0xFFFFD18A.toInt())
+                setPadding(4, 8, 4, 4)
+            })
         }
 
         val rangeKnob = SeekBar(this).apply {
