@@ -33,6 +33,17 @@ class SdsWaterfallLifecycleTest {
             SdsModelCapabilities.forModel(SdsModel.SDS200), "2.00.00", commands, scope
         )
 
+    @Test fun unverifiedProtocolProfileCannotBeEnabledWithoutPaidKeyAndTrace() {
+        val missingKey = VerifiedWaterfallProtocolProfile(
+            SdsModel.SDS200, false, "trace-001", "WTR,1", "WTR,0", "GST", { "WTP" },
+            listOf("PWF,1,ON", "GWF,1,ON"), listOf("GWF,1,OFF", "PWF,1,OFF"),
+            1L..2L, 1L..2L, 1L..2L, 0..1
+        )
+        assertFalse(runCatching { missingKey.requireVerified() }.isSuccess)
+        val missingTrace = missingKey.copy(paidWaterfallKeyActive = true, evidenceReference = " ")
+        assertFalse(runCatching { missingTrace.requireVerified() }.isSuccess)
+    }
+
     @Test fun lifecyclePausesBusEntersConfiguresStreamsAndRestoresScan() = runBlocking {
         val commands = FakeCommands()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
