@@ -53,3 +53,21 @@ class FavoritesLocalTransaction(private val target:File) {
     }
     fun backupFile()=backup
 }
+
+data class SdsGltRecord(val tag:String,val attributes:Map<String,String>)
+data class SdsGltFavorites(val rootAttributes:Map<String,String>,val records:List<SdsGltRecord>,val rawXml:String)
+
+/** GLT,FL XML is kept as ordered tag/attribute records, including unknown tags. */
+object SdsGltFavoritesParser {
+    fun parse(document:com.example.cometalert.scanner.protocol.SdsXmlDocument):SdsGltFavorites {
+        require(document.command=="GLT" && document.root.name=="GLT") { "Expected GLT Favorites response." }
+        val records=document.root.descendants("*")
+        // Preserve all descendants in wire order; wildcard traversal is implemented locally.
+        val all=mutableListOf<SdsGltRecord>()
+        fun visit(node:com.example.cometalert.scanner.protocol.SdsXmlNode) {
+            node.children.forEach { child -> all+=SdsGltRecord(child.name,child.attributes);visit(child) }
+        }
+        visit(document.root)
+        return SdsGltFavorites(document.root.attributes,all,document.rawXml)
+    }
+}
