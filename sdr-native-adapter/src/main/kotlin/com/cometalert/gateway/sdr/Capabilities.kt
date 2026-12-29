@@ -49,7 +49,7 @@ data class GatewayCapabilitiesDto(
 ) {
     init {
         require(rxFrequencyRangesHz.isNotEmpty())
-        require(supportedSampleRatesHz.isNotEmpty())
+        require(supportedSampleRatesHz.isNotEmpty() || sampleRateRangesHz.isNotEmpty())
         require(supportedSampleRatesHz.all { it.isFinite() && it > 0.0 })
         require(supportedSampleFormats.isNotEmpty())
         require(!txSupported) { "Receive-only adapter cannot advertise TX support." }
