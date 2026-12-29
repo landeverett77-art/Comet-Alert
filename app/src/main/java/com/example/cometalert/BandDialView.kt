@@ -25,6 +25,15 @@ class BandDialView(
         isClickable = true
     }
 
+    fun setSelectedBand(band: String) {
+        val index = bands.indexOf(band)
+        if (index >= 0 && index != selectedIndex) {
+            selectedIndex = index
+            contentDescription = "Rotary band selector. Current band " + bands[selectedIndex]
+            invalidate()
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
