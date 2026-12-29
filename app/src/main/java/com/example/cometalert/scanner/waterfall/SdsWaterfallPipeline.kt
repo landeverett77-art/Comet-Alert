@@ -32,7 +32,7 @@ data class WaterfallConfiguration(
     val gain: Int
 )
 
-data class WaterfallFrame(val bins: IntArray, val receivedAtMs: Long = System.currentTimeMillis())
+data class WaterfallFrame(val bins: IntArray, val receivedAtMs: Long = System.currentTimeMillis(), val sequence: Long = 0L)
 
 /**
  * Transport adapter owns the physical scanner command bus. Implementations must serialize these
