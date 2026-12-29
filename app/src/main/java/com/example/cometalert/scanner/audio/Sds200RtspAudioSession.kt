@@ -110,11 +110,11 @@ class Sds200RtspAudioSession(
         val stream = input ?: error("RTSP control socket is closed.")
         cseq++
         val wire = buildString {
-            append(method).append(' ').append(uri).append(" RTSP/1.0\\r\\n")
-            append("CSeq: ").append(cseq).append("\\r\\n")
-            append("User-Agent: Comet-Alert/1.0\\r\\n")
-            headers.forEach { (key, value) -> append(key).append(": ").append(value).append("\\r\\n") }
-            append("\\r\\n")
+            append(method).append(' ').append(uri).append(" RTSP/1.0\r\n")
+            append("CSeq: ").append(cseq).append("\r\n")
+            append("User-Agent: Comet-Alert/1.0\r\n")
+            headers.forEach { (key, value) -> append(key).append(": ").append(value).append("\r\n") }
+            append("\r\n")
         }
         out.write(wire.toByteArray(Charsets.US_ASCII)); out.flush()
         val headerBytes = ByteArray(64 * 1024)
@@ -132,7 +132,7 @@ class Sds200RtspAudioSession(
             }
         }
         require(matched == 4) { "RTSP response headers exceeded 64 KiB or were malformed." }
-        val lines = String(headerBytes, 0, count, Charsets.US_ASCII).split("\\r\\n")
+        val lines = String(headerBytes, 0, count, Charsets.US_ASCII).split("\r\n")
         val status = Regex("^RTSP/1\\.0\\s+(\\d+)").find(lines.first())?.groupValues?.get(1)?.toInt()
             ?: error("Malformed RTSP status line.")
         val parsedHeaders = linkedMapOf<String, String>()
