@@ -5,6 +5,7 @@ import com.example.cometalert.scanner.audio.Sds200AudioPipeline
 import com.example.cometalert.scanner.radioreference.RadioReferenceCredentials
 import com.example.cometalert.scanner.radioreference.RadioReferenceSoapClient
 import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
+import com.example.cometalert.scanner.waterfall.SdsGstStatusParser
 import com.example.cometalert.scanner.audio.PcmFrame
 import com.example.cometalert.scanner.audio.SdsWavRecorder
 import java.io.File
@@ -52,6 +53,18 @@ class SdsFeatureFoundationTest {
         assertArrayEquals(byteArrayOf(0, 0), frame.pcm16le)
         val handheld = Sds200AudioPipeline(SdsModelCapabilities.forModel(SdsModel.SDS100))
         assertFalse(runCatching { handheld.decodeRtp(packet) }.isSuccess)
+    }
+
+    @Test fun gstParserUsesDocumentedTailOffsets() {
+        val raw = "GST,01010,Line 1,*,Line 2,_,Line 3,,Line 4,****,Line 5,____,0,2,0,1,1555500,NFM,120,1550000,1540000,1560000,1,2"
+        val status = SdsGstStatusParser.parse(raw)
+        assertNotNull(status)
+        assertEquals("1", status!!.waterfallMode)
+        assertEquals("NFM", status.modulation)
+        assertEquals("1550000", status.centerFrequency)
+        assertEquals("1540000", status.lowerFrequency)
+        assertEquals("1560000", status.upperFrequency)
+        assertNull(SdsGstStatusParser.parse("GST,01010,too,few"))
     }
 
     @Test fun gwfParserRequiresExactly240IntegerBins() {
