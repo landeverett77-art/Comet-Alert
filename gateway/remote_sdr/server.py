@@ -181,6 +181,7 @@ async def mdns_start(app: web.Application) -> None:
         port=port,
         properties={
             "hardware": os.environ.get("COMET_SDR_HARDWARE", "embedded-sdr"),
+            "hostname": f"{hostname}.local",
             "txSupported": "false",
             "receiveOnlyEnforced": "true",
         },
