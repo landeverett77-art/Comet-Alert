@@ -1,5 +1,3 @@
-rootProject.name = "Comet-Alert"
-
 pluginManagement {
     repositories {
         google()
@@ -15,6 +13,8 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
+
+rootProject.name = "Comet-Alert"
 
 include(":app")
 include(":sdr-native-adapter")
