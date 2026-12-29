@@ -33,7 +33,7 @@ class SdsWaterfallLifecycleTest {
             SdsModelCapabilities.forModel(SdsModel.SDS200), "2.00.00", commands, scope
         )
 
-    @Test fun unverifiedProtocolProfileCannotBeEnabledWithoutPaidKeyAndTrace() {
+    @Test fun unverifiedProtocolProfileCannotBeEnabledWithoutPaidKeyAndTrace(): Unit {
         val missingKey = VerifiedWaterfallProtocolProfile(
             SdsModel.SDS200, false, "trace-001", "1.26.01", "WTR,1", "WTR,0", "GST", "GWF,1,ON", { "WTP" },
             listOf("PWF,1,ON", "GWF,1,ON"), listOf("GWF,1,OFF", "PWF,1,OFF"),
@@ -44,7 +44,7 @@ class SdsWaterfallLifecycleTest {
         assertFalse(runCatching { missingTrace.requireVerified() }.isSuccess)
     }
 
-    @Test fun lifecyclePausesBusEntersConfiguresStreamsAndRestoresScan() = runBlocking {
+    @Test fun lifecyclePausesBusEntersConfiguresStreamsAndRestoresScan(): Unit = runBlocking {
         val commands = FakeCommands()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = pipeline(commands, scope)
@@ -57,7 +57,7 @@ class SdsWaterfallLifecycleTest {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
-    @Test fun nonPositiveConfigurationIsRejectedBeforeBusAcquisition() = runBlocking {
+    @Test fun nonPositiveConfigurationIsRejectedBeforeBusAcquisition(): Unit = runBlocking {
         val commands = FakeCommands()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = pipeline(commands, scope)
@@ -66,7 +66,7 @@ class SdsWaterfallLifecycleTest {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
-    @Test fun failedModeConfirmationRestoresPolling() = runBlocking {
+    @Test fun failedModeConfirmationRestoresPolling(): Unit = runBlocking {
         val commands = FakeCommands()
         commands.confirmActive = false
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -77,7 +77,7 @@ class SdsWaterfallLifecycleTest {
         assertTrue(commands.calls.contains("verify-scan"))
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
-    @Test fun transportDisconnectRunsExitAndRestoresPolling() = runBlocking {
+    @Test fun transportDisconnectRunsExitAndRestoresPolling(): Unit = runBlocking {
         val commands = FakeCommands()
         commands.failFrame = true
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
