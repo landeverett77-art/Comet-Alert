@@ -63,6 +63,7 @@ class FrequencyDialView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
             tracking = false
             return true
