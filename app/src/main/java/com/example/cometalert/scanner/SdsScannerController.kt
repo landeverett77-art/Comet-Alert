@@ -52,6 +52,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
     @Volatile private var waterfallBusExclusive = false
     @Volatile private var telemetryIntervalMs = 500
+    @Volatile private var telemetryEnabled = false
+    @Volatile private var resumeTelemetryAfterWaterfall = false
 
     fun setListener(value: Listener?) { listener = value }
     fun currentState() = state
@@ -131,13 +133,14 @@ class SdsScannerController(private val context: Context) : Closeable {
     fun refresh() = enqueue { check(!waterfallBusExclusive) { "Scanner status polling is suspended during Waterfall." }; sendNow("MDL") }
     fun startLiveTelemetry(intervalMs: Int = 500) {
         require(intervalMs in 100..60_000) { "PSI interval must be between 100 and 60000 ms." }
-        enqueue { check(!waterfallBusExclusive) { "PSI polling is suspended during Waterfall." }; telemetryIntervalMs = intervalMs; sendNow("PSI,$intervalMs") }
+        enqueue { check(!waterfallBusExclusive) { "PSI polling is suspended during Waterfall." }; telemetryIntervalMs = intervalMs; telemetryEnabled = true; sendNow("PSI,$intervalMs") }
     }
-    fun stopLiveTelemetry() = enqueue { sendNow("PSI,0") }
+    fun stopLiveTelemetry() = enqueue { telemetryEnabled = false; sendNow("PSI,0") }
 
     /** Acquire exclusive scanner command-bus ownership before issuing WTR/WTP or sweep reads. */
     fun suspendStatusPollingForWaterfall() = enqueue {
         check(!waterfallBusExclusive) { "Waterfall already owns the scanner command bus." }
+        resumeTelemetryAfterWaterfall = telemetryEnabled
         waterfallBusExclusive = true
         sendNow("PSI,0")
     }
@@ -145,7 +148,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     /** Release exclusive bus ownership and resume the previous PSI interval after scan/hold. */
     fun restoreStatusPollingAfterWaterfall() = enqueue {
         waterfallBusExclusive = false
-        sendNow("PSI,$telemetryIntervalMs")
+        if (resumeTelemetryAfterWaterfall) sendNow("PSI,$telemetryIntervalMs")
+        resumeTelemetryAfterWaterfall = false
     }
 
     fun isWaterfallBusExclusive(): Boolean = waterfallBusExclusive
