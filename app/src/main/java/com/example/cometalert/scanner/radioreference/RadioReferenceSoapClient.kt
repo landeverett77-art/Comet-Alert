@@ -7,8 +7,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
-data class RadioReferenceCredentials(val appKey:String,val username:String,val password:String) {
+class RadioReferenceCredentials(val appKey:String,val username:String,val password:String) {
     init { require(appKey.isNotBlank()&&username.isNotBlank()&&password.isNotBlank()) }
+    override fun toString() = "RadioReferenceCredentials([REDACTED])"
 }
 data class RadioReferenceSoapResponse(val statusCode:Int,val xml:String)
 
