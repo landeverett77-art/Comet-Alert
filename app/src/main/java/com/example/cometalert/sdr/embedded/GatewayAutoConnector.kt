@@ -1,7 +1,7 @@
 package com.example.cometalert.sdr.embedded
 
 import android.content.Context
-import java.io.Closeable
+import java.io.Closeable\nimport java.security.cert.X509Certificate
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class GatewayAutoConnector(
     context: Context,
-    private val spkiPins: Set<String>,
+    private val spkiPins: Set<String>,\n    private val trustedCertificate: X509Certificate,
     private val bearerToken: () -> String,
     private val onConnected: (GatewayDiscovery.GatewayEndpoint, String) -> Unit,
     private val onFailure: (Throwable) -> Unit
@@ -30,7 +30,7 @@ class GatewayAutoConnector(
                 if (!connecting.compareAndSet(false, true)) return@start
                 executor.execute {
                     try {
-                        GatewayHttpClient(endpoint, spkiPins).use { client ->
+                        GatewayHttpClient(endpoint, spkiPins, trustedCertificate).use { client ->
                             val capabilities = client.getCapabilities(bearerToken())
                             if (!closed.get()) onConnected(endpoint, capabilities)
                         }
