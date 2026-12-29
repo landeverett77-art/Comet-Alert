@@ -94,3 +94,12 @@ the tuned frequency. Channels outside the settled passband require another
 tune window. Only monitor frequencies that are lawful to receive in the
 operating jurisdiction; channel allocation, encryption, and access restrictions
 still apply.
+
+
+## Dashboard radio controls
+
+The dashboard uses a shared radio-style digital readout for the selected receiver view: frequency, modulation, band, RX state, and signal-strength bars. Signal bars remain unknown until a receiver supplies measured signal telemetry; the UI does not fabricate an RSSI/S-meter value.
+
+Frequency selection is performed with one rotary tuning dial. Fine tuning is part of the same dial movement; there is no separate fine-tune slider. The separate rotary band selector chooses HF, VHF, UHF, FM, or RF. RF remains profile-dependent, so the frequency dial is disabled until a receiver profile supplies a valid range.
+
+These controls currently stage UI tuning values only. They do not claim that a connected radio has accepted a tune command; backend capability discovery and tune dispatch remain required. The shared display is intended to be reused for wireless SDR and supported radio inputs without implying that BLE proximity or modem telemetry is a broadband RF receiver.
