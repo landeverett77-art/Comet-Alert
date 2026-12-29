@@ -110,7 +110,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         } catch (t: Throwable) { fail(t) }
     }
 
-    fun refresh() = enqueue { listOf("MDL", "VER", "VOL", "SQL", "STS", "GSI").forEach(::sendNow) }
+    fun refresh() = enqueue { sendNow("MDL") }
     fun startLiveTelemetry(intervalMs: Int = 500) {
         require(intervalMs in 100..60_000) { "PSI interval must be between 100 and 60000 ms." }
         enqueue { sendNow("PSI,$intervalMs") }
@@ -131,7 +131,7 @@ class SdsScannerController(private val context: Context) : Closeable {
     fun requestWaterfallStatus() = enqueue { capabilities.requireWaterfall(state.firmware); sendNow("GST") }
     fun setWaterfallPublication(enabled: Boolean) = enqueue {
         capabilities.requireWaterfall(state.firmware)
-        check(state.waterfallMode != null) { "Query GST and verify Waterfall mode before publication." }
+        if (enabled) check(state.waterfallMode == "1") { "GST must report Waterfall mode active (1) before enabling spectrum publication." }
         val stateToken = if (enabled) "ON" else "OFF"
         sendNow("PWF,1,$stateToken")
         sendNow("GWF,1,$stateToken")
