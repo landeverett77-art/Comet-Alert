@@ -19,6 +19,7 @@ class FrequencyDialView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress = initialProgress.coerceIn(0, 10000)
     private var tracking = false
+    private var movedDuringGesture = false
     private var locked = false
 
     init {
@@ -30,7 +31,7 @@ class FrequencyDialView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = min(width * 0.32f, height * 0.34f).coerceAtLeast(22f)
+        val radius = min(width * 0.36f, height * 0.36f).coerceAtLeast(30f)
         canvas.drawColor(0xFF081A30.toInt())
         paint.style = Paint.Style.FILL
         paint.color = 0xFF152D49.toInt()
@@ -71,10 +72,14 @@ class FrequencyDialView(
         }
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             tracking = false
-            performClick()
+            if (!movedDuringGesture) performClick()
+            movedDuringGesture = false
             return true
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) tracking = true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            tracking = true
+            movedDuringGesture = false
+        }
         if (tracking && (event.actionMasked == MotionEvent.ACTION_DOWN ||
                 event.actionMasked == MotionEvent.ACTION_MOVE)) {
             val cx = width / 2f
@@ -87,6 +92,7 @@ class FrequencyDialView(
             val clamped = relative.coerceIn(0.0, 270.0)
             val next = (clamped / 270.0 * 10000.0).toInt().coerceIn(0, 10000)
             if (next != progress) {
+                movedDuringGesture = true
                 progress = next
                 performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 onFrequencyChanged(progress)
