@@ -1,9 +1,20 @@
+rootProject.name = "Comet-Alert"
+
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
+
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral(); maven("https://jitpack.io") }
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        google()
+        mavenCentral()
+    }
 }
-rootProject.name = "CometAlert"
-include(":app", ":sdr-native-adapter")
+
+include(":app")
+include(":sdr-native-adapter")
