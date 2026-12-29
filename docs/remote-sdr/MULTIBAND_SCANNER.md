@@ -3,6 +3,12 @@
 The Android DSP layer consumes normalized complex IQ frames from a receive-only
 wireless SDR gateway through the `RemoteIqSource` interface.
 
+## Emergency scan preset
+
+`northwesternOntarioEmergencyScanBank()` is intentionally a single-channel preset:
+CB Channel 9 at 27.065 MHz, AM demodulation, −46 dBFS squelch, priority 0.
+It does not include CB Channel 19, Marine Channel 16, or Weatheradio WX1.
+
 ## Processing
 
 - Channels are grouped into passband windows and tuned with the injected
