@@ -27,25 +27,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-
       - name: Run unit & contract tests
         run: ./gradlew :sdr-native-adapter:test --stacktrace
-
       - name: Build distribution archive
         run: ./gradlew :sdr-native-adapter:installDist
-
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sdr-native-adapter-test-results
           path: sdr-native-adapter/build/reports/tests/test/
+
+  android-app:
+    name: Android app and SDR decoder tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile Android app and run local unit tests
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
