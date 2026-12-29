@@ -67,7 +67,7 @@ class MainActivity : Activity() {
 
     private var currentLocation: LatLng? = null
     private var googleMap: GoogleMap? = null
-    private var mapTypeIndex = 0
+    private var mapTypeIndex = 1
     private val mapTypes = intArrayOf(GoogleMap.MAP_TYPE_NORMAL, GoogleMap.MAP_TYPE_SATELLITE, GoogleMap.MAP_TYPE_TERRAIN)
     private val mapTypeNames = arrayOf("STREET", "SATELLITE / EARTH", "TERRAIN")
     private var locationManager: LocationManager? = null
@@ -270,7 +270,7 @@ class MainActivity : Activity() {
         }
 
         mapModeButton = Button(this).apply {
-            text = "MAP: STREET • TAP TO CHANGE"
+            text = "MAP: " + mapTypeNames[mapTypeIndex] + " • TAP TO CHANGE"
             setOnClickListener {
                 mapTypeIndex = (mapTypeIndex + 1) % mapTypes.size
                 googleMap?.mapType = mapTypes[mapTypeIndex]
@@ -355,6 +355,11 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        map.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         map.onResume()
@@ -374,7 +379,13 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        map.onStop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        map.onDestroy()
         cameraMonitor?.stop()
         cameraMonitor = null
         stopMonitoringResources()
