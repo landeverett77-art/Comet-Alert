@@ -259,6 +259,12 @@ class MainActivity : Activity() {
         frequencyDial = FrequencyDialView(this, 4000) { progress ->
             val range = bandRangeHz() ?: return@FrequencyDialView
             tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 10000L)
+            if (tunedFrequencyHz != 27_065_000L || selectedModulation != "AM") {
+                selectedChannelLabel = null
+                if (selectedModulation == "AM" && tunedFrequencyHz != 27_065_000L) {
+                    bandView.text = "HF AM • MANUAL FREQUENCY"
+                }
+            }
             refreshTuningReadout()
         }
         frequencyDial.isEnabled = selectedBand != "RF"
