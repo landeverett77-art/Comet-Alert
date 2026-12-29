@@ -18,21 +18,21 @@ class AdapterIpcServerTest {
         private var freq = 162_550_000L
         private var rate = 2_048_000.0
 
-        override fun readDeviceIdentity() = DeviceIdentityDto(
+        override fun readIdentity() = DeviceIdentityDto(
             driver = "rtlsdr", hardware = "R820T", serial = "TEST-001", antennas = listOf("RX")
         )
-        override fun getRxFrequencyRanges() = listOf(
+        override fun readRxFrequencyRanges() = listOf(
             FrequencyRangeDto(24_000_000L, 1_766_000_000L, 1_000L)
         )
-        override fun listRxSampleRates() = listOf(1_024_000.0, 2_048_000.0)
-        override fun getRxSampleRateRanges() = emptyList<SampleRateRangeDto>()
-        override fun getOverallRxGainRange() = GainElementDto("OVERALL", 0.0, 49.6, 0.1)
-        override fun getRxGainElements() = listOf(GainElementDto("TUNER", 0.0, 49.6, 0.1))
-        override fun getSupportedSampleFormats() = listOf(IqSampleFormat.CS16, IqSampleFormat.CU8)
+        override fun readRxSampleRates() = listOf(1_024_000.0, 2_048_000.0)
+        override fun readRxSampleRateRanges() = emptyList<SampleRateRangeDto>()
+        override fun readRxOverallGainRange() = GainElementDto("OVERALL", 0.0, 49.6, 0.1)
+        override fun readRxGainElements() = listOf(GainElementDto("TUNER", 0.0, 49.6, 0.1))
+        override fun readSupportedSampleFormats() = listOf(IqSampleFormat.CS16, IqSampleFormat.CU8)
         override fun setRxCenterFrequency(freqHz: Long): Long { freq = freqHz; return freq }
         override fun setRxSampleRate(rateHz: Double): Double { rate = rateHz; return rate }
-        override fun setRxOverallGain(gainDb: Double): Double = gainDb
-        override fun setRxElementGain(elementName: String, gainDb: Double): Double = gainDb
+        override fun setRxOverallGain(gainDb: Double) {}
+        override fun setRxElementGain(name: String, gainDb: Double) {}
         override fun setRxAntenna(antenna: String) {}
         override fun activateRxStream(format: IqSampleFormat) {}
         override fun deactivateRxStream() {}
