@@ -46,3 +46,25 @@ iifname "usb0" tcp dport 18765 drop
 The application binds the adapter to loopback; the explicit firewall deny is
 defense in depth. Verify with `ss -lntp | grep 18765` that the only listener
 is `127.0.0.1:18765`, never `0.0.0.0:18765`.
+
+For the USB gadget deployment, set these values in
+`/etc/comet-alert/gateway.env` (adjust the advertised DNS name to the
+certificate SAN):
+
+```ini
+COMET_SDR_BIND=0.0.0.0
+COMET_SDR_PORT=8443
+COMET_SDR_ADVERTISE_IP=192.168.77.1
+COMET_SDR_ADVERTISE_HOST=comet-sdr-board
+COMET_SDR_TLS_CERT=/etc/comet-alert/gateway.crt
+COMET_SDR_TLS_KEY=/etc/comet-alert/gateway.key
+```
+
+The resulting mDNS hostname is `comet-sdr-board.local`; include that exact
+name in the certificate SAN and use it as the Android HTTPS hostname. The
+adapter unit's `ExecStartPost` readiness probe waits up to 20 seconds for a
+TCP listener on `127.0.0.1:18765`. The gateway's `Requires=` and
+`After=` dependency therefore does not complete until the sidecar is
+accepting loopback connections. Confirm the listener address with `ss -lntp`;
+the readiness probe does not replace that bind-address security check.
+
