@@ -50,6 +50,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(extraBufferCapacity = 8)
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
+    @Volatile private var waterfallBusExclusive = false
+    @Volatile private var telemetryIntervalMs = 500
 
     fun setListener(value: Listener?) { listener = value }
     fun currentState() = state
@@ -126,12 +128,27 @@ class SdsScannerController(private val context: Context) : Closeable {
         } catch (t: Throwable) { fail(t) }
     }
 
-    fun refresh() = enqueue { sendNow("MDL") }
+    fun refresh() = enqueue { check(!waterfallBusExclusive) { "Scanner status polling is suspended during Waterfall." }; sendNow("MDL") }
     fun startLiveTelemetry(intervalMs: Int = 500) {
         require(intervalMs in 100..60_000) { "PSI interval must be between 100 and 60000 ms." }
-        enqueue { sendNow("PSI,$intervalMs") }
+        enqueue { check(!waterfallBusExclusive) { "PSI polling is suspended during Waterfall." }; telemetryIntervalMs = intervalMs; sendNow("PSI,$intervalMs") }
     }
     fun stopLiveTelemetry() = enqueue { sendNow("PSI,0") }
+
+    /** Acquire exclusive scanner command-bus ownership before issuing WTR/WTP or sweep reads. */
+    fun suspendStatusPollingForWaterfall() = enqueue {
+        check(!waterfallBusExclusive) { "Waterfall already owns the scanner command bus." }
+        waterfallBusExclusive = true
+        sendNow("PSI,0")
+    }
+
+    /** Release exclusive bus ownership and resume the previous PSI interval after scan/hold. */
+    fun restoreStatusPollingAfterWaterfall() = enqueue {
+        waterfallBusExclusive = false
+        sendNow("PSI,$telemetryIntervalMs")
+    }
+
+    fun isWaterfallBusExclusive(): Boolean = waterfallBusExclusive
     fun setVolume(value: Int) {
         val range = capabilities.volumeRange ?: error("Identify scanner model with MDL before setting volume.")
         require(value in range) { "Volume is outside the supported range $range for ${capabilities.model}." }
@@ -142,7 +159,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         require(value in range) { "Squelch is outside the supported range $range for ${capabilities.model}." }
         enqueue { sendNow("SQL,$value") }
     }
-    fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
+    fun getBattery() = enqueue { check(!waterfallBusExclusive) { "Battery/status queries are suspended during Waterfall." }; when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
     fun requestFavorites() = enqueue { sendNow("GLT,FL") }
     fun requestWaterfallStatus() = enqueue { capabilities.requireWaterfall(state.firmware); sendNow("GST") }
     fun setWaterfallPublication(enabled: Boolean) = enqueue {
