@@ -712,7 +712,7 @@ class MainActivity : Activity() {
         audio.start()
     }
 
-    private fun stopBleScan()
+    private fun stopBleScan() {
         try {
             if (scanActive) runCatching { scanner?.stopScan(scanCallback) }
         } finally {
