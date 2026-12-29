@@ -11,6 +11,7 @@ import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import com.example.cometalert.scanner.protocol.SdsXmlResponseAssembler
+import com.example.cometalert.scanner.protocol.SdsUdpXmlFragmentReassembler
 import com.example.cometalert.scanner.protocol.SdsScannerInfo
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
@@ -45,6 +46,7 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Volatile private var reader: Thread? = null
     private val line = StringBuilder()
     private val xmlAssembler = SdsXmlResponseAssembler()
+    private val udpXmlReassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350L)
     private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(extraBufferCapacity = 8)
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
@@ -102,7 +104,19 @@ class SdsScannerController(private val context: Context) : Closeable {
                     try {
                         val packet = DatagramPacket(data, data.size)
                         socket?.receive(packet)
-                        if (packet.length > 0) consume(packet.data, packet.length)
+                        if (packet.length > 0) {
+                            val fragment = String(packet.data, packet.offset, packet.length, StandardCharsets.US_ASCII)
+                            try {
+                                val assembled = udpXmlReassembler.feed(fragment)
+                                if (assembled == null) consume(packet.data, packet.length)
+                                else assembled.forEach { message ->
+                                    val bytes = message.toByteArray(StandardCharsets.US_ASCII)
+                                    consume(bytes, bytes.size)
+                                }
+                            } catch (t: Throwable) {
+                                listener?.onError(t.message ?: "SDS UDP XML reassembly failed.")
+                            }
+                        }
                     } catch (_: java.net.SocketTimeoutException) {
                         // Periodic timeout permits orderly disconnect.
                     }
