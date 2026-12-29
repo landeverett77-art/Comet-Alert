@@ -19,10 +19,11 @@ class FrequencyDialView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress = initialProgress.coerceIn(0, 10000)
     private var tracking = false
+    private var locked = false
 
     init {
         isClickable = true
-        contentDescription = "Rotary frequency tuning dial"
+        contentDescription = "Rotary tuning knob. Turn to tune; click to lock or unlock."
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -59,7 +60,7 @@ class FrequencyDialView(
         paint.color = 0xFFE0F2FE.toInt()
         paint.textAlign = Paint.Align.CENTER
         paint.textSize = 11f
-        canvas.drawText("TUNE", cx, cy + radius + 18f, paint)
+        canvas.drawText(if (locked) "LOCK" else "TUNE", cx, cy + radius + 18f, paint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -82,10 +83,12 @@ class FrequencyDialView(
             var relative = degrees - 135.0
             while (relative < 0.0) relative += 360.0
             while (relative >= 360.0) relative -= 360.0
+            if (locked) return true
             val clamped = relative.coerceIn(0.0, 270.0)
             val next = (clamped / 270.0 * 10000.0).toInt().coerceIn(0, 10000)
             if (next != progress) {
                 progress = next
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 onFrequencyChanged(progress)
                 invalidate()
             }
@@ -95,6 +98,10 @@ class FrequencyDialView(
 
     override fun performClick(): Boolean {
         super.performClick()
+        locked = !locked
+        contentDescription = if (locked) "Tuning locked. Click to unlock." else "Rotary tuning knob. Turn to tune; click to lock."
+        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+        invalidate()
         return true
     }
 
