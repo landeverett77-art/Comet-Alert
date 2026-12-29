@@ -122,9 +122,9 @@ class SdsScannerController(private val context: Context) : Closeable {
     }
     fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
     fun requestFavorites() = enqueue { sendNow("GLT,FL") }
-    fun requestWaterfallStatus() = enqueue { capabilities.require(SdsCapability.WATERFALL); sendNow("GST") }
+    fun requestWaterfallStatus() = enqueue { capabilities.requireWaterfall(state.firmware); sendNow("GST") }
     fun setWaterfallPublication(enabled: Boolean) = enqueue {
-        capabilities.require(SdsCapability.WATERFALL)
+        capabilities.requireWaterfall(state.firmware)
         check(state.waterfallMode != null) { "Query GST and verify Waterfall mode before publication." }
         val stateToken = if (enabled) "ON" else "OFF"
         sendNow("PWF,1,$stateToken")
