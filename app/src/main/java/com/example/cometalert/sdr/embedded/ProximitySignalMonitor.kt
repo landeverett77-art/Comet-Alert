@@ -6,23 +6,31 @@ import java.nio.ByteOrder
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/** A user-configured receive-only frequency watch associated with an explicit geofence. */
+/**
+ * Kenora-only receive watch. The geofence is centered on Kenora, Ontario;
+ * callers cannot move the target to another city or enlarge the service area.
+ */
 data class ProximityWatchTarget(
     val id: String,
     val label: String,
     val centerFreqHz: Long,
-    val latitude: Double,
-    val longitude: Double,
-    val radiusMeters: Float,
+    val radiusMeters: Float = KENORA_MAX_RADIUS_METERS,
     val squelchThresholdDbfs: Float = -45.0f
 ) {
+    val latitude: Double get() = KENORA_LATITUDE
+    val longitude: Double get() = KENORA_LONGITUDE
+
     init {
         require(id.isNotBlank())
         require(centerFreqHz > 0L)
-        require(latitude.isFinite() && latitude in -90.0..90.0)
-        require(longitude.isFinite() && longitude in -180.0..180.0)
-        require(radiusMeters.isFinite() && radiusMeters > 0f)
+        require(radiusMeters.isFinite() && radiusMeters in 1f..KENORA_MAX_RADIUS_METERS)
         require(squelchThresholdDbfs.isFinite() && squelchThresholdDbfs in -120f..0f)
+    }
+
+    companion object {
+        const val KENORA_LATITUDE = 49.7670
+        const val KENORA_LONGITUDE = -94.4894
+        const val KENORA_MAX_RADIUS_METERS = 5_000f
     }
 }
 
@@ -62,7 +70,8 @@ class ProximitySignalMonitor(
         val distance = FloatArray(1)
         Location.distanceBetween(
             location.latitude, location.longitude,
-            target.latitude, target.longitude, distance
+            ProximityWatchTarget.KENORA_LATITUDE,
+            ProximityWatchTarget.KENORA_LONGITUDE, distance
         )
         val distanceMeters = distance[0]
         if (!distanceMeters.isFinite() || distanceMeters > target.radiusMeters) {
