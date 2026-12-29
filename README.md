@@ -12,6 +12,13 @@ Comet Alert is an Android read-only proximity dashboard. It uses the phone's loc
 - Website availability monitor for `https://fset.inc` (`fset_page`), checked every 60 seconds with transition-only `HTTP_ERROR`, `DOWN`, and `RESTORED` alerts.
 - Radio category labels: HF, VHF, UHF, FM, and RF.
 
+## Map providers
+- OpenStreetMap remains the default map and works without a Google Maps API key.
+- Earth / Satellite mode uses the Google Maps SDK hybrid layer for aerial imagery with road and place labels. The map also supports standard map navigation controls.
+- Configure a Google Maps Platform API key with the Maps SDK for Android enabled. For local builds, add `MAPS_API_KEY=your_key` to the root `local.properties` file or pass it as a Gradle project property. For CI, add a repository Actions secret named `MAPS_API_KEY` and expose it as an environment variable to the Android build step.
+- The key is injected through the manifest placeholder and is not stored in source control. Without a key, Earth mode stays unavailable and OpenStreetMap remains usable.
+- Google Maps billing and API restrictions may apply. Street View is not included in this Earth-mode change.
+
 ## Hardware and location limits
 - BLE RSSI does not reveal beacon GPS coordinates. The map pin marks this phone, not the beacon.
 - HF, VHF, UHF, FM, and RF are category labels in this build. Selecting one does not tune a receiver or scan radio spectrum. Actual RF monitoring requires a supported external receiver and a defined device/protocol integration.
