@@ -25,6 +25,8 @@ import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -54,6 +56,9 @@ class SdsScannerController(private val context: Context) : Closeable {
     private val udpXmlReassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350L)
     private val udpLineReassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350L)
     private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private data class CommandResponse(val sequence: Long, val line: String)
+    private val commandResponses = MutableSharedFlow<CommandResponse>(replay = 16, extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    @Volatile private var commandResponseSequence = 0L
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
     @Volatile private var waterfallBusExclusive = false
@@ -162,21 +167,40 @@ class SdsScannerController(private val context: Context) : Closeable {
         resumeTelemetryAfterWaterfall = false
     }
 
-    /** Suspend until a serialized command has actually been written to USB/UDP. */
-    suspend fun executeWaterfallCommand(command: String) = suspendCancellableCoroutine<Unit> { continuation ->
-        commands.execute {
-            try {
-                check(state.connected) { "Scanner is not connected." }
-                check(waterfallBusExclusive) { "Waterfall command requires exclusive scanner bus ownership." }
-                if (command == "GST") { state = state.copy(waterfallMode = null); publish() }
-                sendNow(command)
-                if (continuation.isActive) continuation.resume(Unit)
-            } catch (t: Throwable) {
-                if (continuation.isActive) continuation.resumeWithException(t)
+    /** Serialize the write and await its matching response or an explicit scanner rejection. */
+    suspend fun executeWaterfallCommand(command: String, timeoutMs: Long = 3_000L): String {
+        require(timeoutMs in 100L..30_000L)
+        val expected = command.substringBefore(',')
+        val previousSequence = commandResponseSequence
+        suspendCancellableCoroutine<Unit> { continuation ->
+            commands.execute {
+                try {
+                    check(state.connected) { "Scanner is not connected." }
+                    check(waterfallBusExclusive) { "Waterfall command requires exclusive scanner bus ownership." }
+                    if (expected == "GST") { state = state.copy(waterfallMode = null); publish() }
+                    sendNow(command)
+                    if (continuation.isActive) continuation.resume(Unit)
+                } catch (t: Throwable) {
+                    if (continuation.isActive) continuation.resumeWithException(t)
+                }
             }
         }
+        val response = withTimeout(timeoutMs) {
+            commandResponses.first { it.sequence > previousSequence && responseMatches(it.line, expected) }
+        }.line
+        val fields = response.split(',')
+        if (fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") || fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR")) {
+            throw IllegalStateException("Scanner rejected $expected command: $response")
+        }
+        return response
     }
 
+    private fun responseMatches(line: String, expected: String): Boolean {
+        val fields = line.split(',')
+        return fields.firstOrNull()?.uppercase() == expected ||
+            fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") ||
+            fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR")
+    }
     suspend fun acquireWaterfallBus() = suspendCancellableCoroutine<Unit> { continuation ->
         commands.execute {
             try {
@@ -262,6 +286,8 @@ class SdsScannerController(private val context: Context) : Closeable {
 
     private fun parse(text: String) {
         listener?.onLine(text)
+        commandResponseSequence += 1
+        commandResponses.tryEmit(CommandResponse(commandResponseSequence, text))
         try {
             val document = xmlAssembler.feed(text)
             if (document != null) {
