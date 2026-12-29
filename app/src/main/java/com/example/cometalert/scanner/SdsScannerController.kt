@@ -196,7 +196,7 @@ class SdsScannerController(private val context: Context) : Closeable {
                 if (socket != null && detected != SdsModel.SDS200) { fail(IllegalStateException("Native UDP control is supported only by SDS200.")); return }
                 if (detected == SdsModel.UNKNOWN) { listener?.onError("Unsupported scanner model: " + reported); return }
                 capabilities = SdsModelCapabilities.forModel(detected)
-                listOf("VER", "VOL", "SQL", "STS", "GSI", "PSI").forEach(::sendNow)
+                listOf("VER", "VOL", "SQL", "STS", "GSI").forEach(::sendNow)
                 state.copy(model = detected.name)
             }
             "VER" -> state.copy(firmware = fields.getOrNull(1))
