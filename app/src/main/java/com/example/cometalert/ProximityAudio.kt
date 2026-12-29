@@ -1,53 +1,26 @@
 package com.example.cometalert
 
-import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
-import android.os.Handler
-import android.os.Looper
 import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Optional distance-sensitive BLE audio cue.
- * Routes to an attached USB audio output when available; otherwise follows
- * Android's default audio route. RSSI range is approximate, not bearing.
+ * Optional distance-sensitive BLE audio cue using Android's normal audio route.
+ * RSSI range is approximate and does not indicate target bearing.
  */
 internal class ProximityAudio(
-    context: Context,
     private val nearestDistanceMeters: () -> Double?
 ) {
-    private val audioManager =
-        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val callbackHandler = Handler(Looper.getMainLooper())
-
     @Volatile private var running = false
     @Volatile private var worker: Thread? = null
     @Volatile private var activeTrack: AudioTrack? = null
-    @Volatile private var preferredOutput: AudioDeviceInfo? = null
-
-    private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            updateOutputRoute()
-        }
-
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            updateOutputRoute()
-        }
-    }
 
     @Synchronized
     fun start() {
         if (worker != null) return
         running = true
-        runCatching {
-            audioManager.registerAudioDeviceCallback(deviceCallback, callbackHandler)
-            updateOutputRoute()
-        }
         val thread = Thread({ playLoop() }, "comet-proximity-audio").apply {
             isDaemon = true
         }
@@ -57,24 +30,7 @@ internal class ProximityAudio(
         } catch (_: RuntimeException) {
             running = false
             worker = null
-            runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
         }
-    }
-
-    private fun updateOutputRoute() {
-        val usbOutput = runCatching {
-            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .filter {
-                    it.isSink && (it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                        it.type == AudioDeviceInfo.TYPE_USB_DEVICE)
-                }
-                .sortedBy { if (it.type == AudioDeviceInfo.TYPE_USB_HEADSET) 0 else 1 }
-                .firstOrNull()
-        }.getOrNull()
-        preferredOutput = usbOutput
-        // A null preferred device explicitly returns routing to Android's
-        // normal policy (speaker, Bluetooth, wired headset, etc.).
-        runCatching { activeTrack?.setPreferredDevice(usbOutput) }
     }
 
     private fun playLoop() {
@@ -106,7 +62,6 @@ internal class ProximityAudio(
                 .build()
             if (track.state != AudioTrack.STATE_INITIALIZED) return
             activeTrack = track
-            track.setPreferredDevice(preferredOutput)
             track.play()
 
             while (running) {
@@ -144,7 +99,6 @@ internal class ProximityAudio(
             runCatching { track?.pause() }
             runCatching { track?.flush() }
             runCatching { track?.release() }
-            runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
             synchronized(this) {
                 running = false
                 if (worker === Thread.currentThread()) worker = null
