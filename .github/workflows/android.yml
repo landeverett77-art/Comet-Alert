@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'integration/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -21,6 +21,25 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Install Rust nightly and Android target
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK version
+        run: |
+          sdkmanager "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build FutureSDR native runtime for ARM64
+        run: bash scripts/build-futuresdr-android.sh
+
       - name: Build and export APK with Docker Compose
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
@@ -33,4 +52,11 @@ jobs:
         with:
           name: comet-alert-debug-apk-compose
           path: dist/comet-alert-debug.apk
+          if-no-files-found: error
+
+      - name: Upload FutureSDR native library
+        uses: actions/upload-artifact@v4
+        with:
+          name: comet-alert-futuresdr-arm64
+          path: app/src/main/jniLibs/arm64-v8a/libcomet_futuresdr.so
           if-no-files-found: error
