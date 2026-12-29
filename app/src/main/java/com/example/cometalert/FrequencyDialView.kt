@@ -14,17 +14,18 @@ import kotlin.math.sin
 class FrequencyDialView(
     context: Context,
     initialProgress: Int = 4000,
+    initiallyLocked: Boolean = false,
     private val onFrequencyChanged: (Int) -> Unit
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress = initialProgress.coerceIn(0, 10000)
     private var tracking = false
     private var movedDuringGesture = false
-    private var locked = false
+    private var locked = initiallyLocked
 
     init {
         isClickable = true
-        contentDescription = "Rotary tuning knob. Turn to tune; click to lock or unlock."
+        contentDescription = if (locked) "Tuning locked on the AM emergency preset. Click to unlock." else "Rotary tuning knob. Turn to tune; click to lock."
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -113,6 +114,12 @@ class FrequencyDialView(
 
     fun setProgress(value: Int) {
         progress = value.coerceIn(0, 10000)
+        invalidate()
+    }
+
+    fun setLocked(value: Boolean) {
+        locked = value
+        contentDescription = if (locked) "Tuning locked. Click to unlock." else "Rotary tuning knob. Turn to tune; click to lock."
         invalidate()
     }
 }
