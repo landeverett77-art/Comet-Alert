@@ -1,6 +1,10 @@
 package com.cometalert.gateway.sdr
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class RxTuneRequest(val command: String = "SET_RX_TUNE", val centerFreqHz: Long, val sampleRateHz: Double? = null, val overallGainDb: Double? = null, val elementGainsDb: Map<String, Double> = emptyMap(), val antenna: String? = null)
+@Serializable
 data class SettledRxState(val centerFreqHz: Long, val sampleRateHz: Double, val overallGainDb: Double?, val elementGainsDb: Map<String, Double>, val antenna: String?)
 sealed class TuneValidationResult {
  data class Valid(val state: SettledRxState? = null): TuneValidationResult()
