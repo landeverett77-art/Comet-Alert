@@ -4,6 +4,8 @@ import com.example.cometalert.scanner.protocol.SdsModelCapabilities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.BufferOverflow
@@ -125,12 +127,14 @@ class SdsWaterfallPipeline(
         if (state == WaterfallLifecycleState.INACTIVE) return@locked
         state = WaterfallLifecycleState.EXITING
         var failure: Throwable? = null
-        try { streamJob?.cancelAndJoin() } catch (t: Throwable) { failure = t }
-        streamJob = null
-        try { commands.stopPublication() } catch (t: Throwable) { if (failure == null) failure = t }
-        try { commands.exitWaterfallMode() } catch (t: Throwable) { if (failure == null) failure = t }
-        try { commands.restoreScanPolling() } catch (t: Throwable) { if (failure == null) failure = t }
-        try { commands.awaitScanOrHoldState() } catch (t: Throwable) { if (failure == null) failure = t }
+        withContext(NonCancellable) {
+            try { streamJob?.cancelAndJoin() } catch (t: Throwable) { failure = t }
+            streamJob = null
+            try { commands.stopPublication() } catch (t: Throwable) { if (failure == null) failure = t }
+            try { commands.exitWaterfallMode() } catch (t: Throwable) { if (failure == null) failure = t }
+            try { commands.restoreScanPolling() } catch (t: Throwable) { if (failure == null) failure = t }
+            try { commands.awaitScanOrHoldState() } catch (t: Throwable) { if (failure == null) failure = t }
+        }
         configured = null
         state = WaterfallLifecycleState.INACTIVE
         failure?.let { throw it }
@@ -144,6 +148,9 @@ class SdsWaterfallPipeline(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: Throwable) {
+            // A transport disconnect or malformed sweep ends streaming and triggers full cleanup.
+            scope.launch { runCatching { exit() } }
         }
     }
 
@@ -154,7 +161,7 @@ class SdsWaterfallPipeline(
         require(c.gain in validGain) { "Waterfall gain is outside model limits." }
     }
 
-    private suspend fun cleanupAfterFailure(original: Throwable) {
+    private suspend fun cleanupAfterFailure(original: Throwable) = withContext(NonCancellable) {
         try { commands.stopPublication() } catch (t: Throwable) { original.addSuppressed(t) }
         try { commands.exitWaterfallMode() } catch (t: Throwable) { original.addSuppressed(t) }
         try { commands.restoreScanPolling() } catch (t: Throwable) { original.addSuppressed(t) }
