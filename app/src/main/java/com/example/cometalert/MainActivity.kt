@@ -109,6 +109,8 @@ class MainActivity : Activity() {
         override fun onScanFailed(errorCode: Int) {
             ui.post {
                 scanActive = false
+                proximityAudio?.stop()
+                proximityAudio = null
                 statusView.text = "BLE SCAN ERROR • " + errorCode
                 detailView.text = "Check Bluetooth availability and app permissions."
                 updateControls()
