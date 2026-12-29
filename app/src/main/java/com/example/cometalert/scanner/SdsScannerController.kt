@@ -25,6 +25,10 @@ import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.BufferOverflow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
 class SdsScannerController(private val context: Context) : Closeable {
@@ -49,7 +53,7 @@ class SdsScannerController(private val context: Context) : Closeable {
     private val xmlAssembler = SdsXmlResponseAssembler()
     private val udpXmlReassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350L)
     private val udpLineReassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350L)
-    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(extraBufferCapacity = 8)
+    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
     @Volatile private var waterfallBusExclusive = false
@@ -156,6 +160,49 @@ class SdsScannerController(private val context: Context) : Closeable {
         waterfallBusExclusive = false
         if (resumeTelemetryAfterWaterfall) sendNow("PSI,$telemetryIntervalMs")
         resumeTelemetryAfterWaterfall = false
+    }
+
+    /** Suspend until a serialized command has actually been written to USB/UDP. */
+    suspend fun executeWaterfallCommand(command: String) = suspendCancellableCoroutine<Unit> { continuation ->
+        commands.execute {
+            try {
+                check(state.connected) { "Scanner is not connected." }
+                check(waterfallBusExclusive) { "Waterfall command requires exclusive scanner bus ownership." }
+                sendNow(command)
+                if (continuation.isActive) continuation.resume(Unit)
+            } catch (t: Throwable) {
+                if (continuation.isActive) continuation.resumeWithException(t)
+            }
+        }
+    }
+
+    suspend fun acquireWaterfallBus() = suspendCancellableCoroutine<Unit> { continuation ->
+        commands.execute {
+            try {
+                check(state.connected) { "Scanner is not connected." }
+                check(!waterfallBusExclusive) { "Waterfall already owns the scanner command bus." }
+                resumeTelemetryAfterWaterfall = telemetryEnabled
+                waterfallBusExclusive = true
+                sendNow("PSI,0")
+                if (continuation.isActive) continuation.resume(Unit)
+            } catch (t: Throwable) {
+                waterfallBusExclusive = false
+                if (continuation.isActive) continuation.resumeWithException(t)
+            }
+        }
+    }
+
+    suspend fun releaseWaterfallBus() = suspendCancellableCoroutine<Unit> { continuation ->
+        commands.execute {
+            try {
+                waterfallBusExclusive = false
+                if (resumeTelemetryAfterWaterfall) sendNow("PSI,$telemetryIntervalMs")
+                resumeTelemetryAfterWaterfall = false
+                if (continuation.isActive) continuation.resume(Unit)
+            } catch (t: Throwable) {
+                if (continuation.isActive) continuation.resumeWithException(t)
+            }
+        }
     }
 
     fun isWaterfallBusExclusive(): Boolean = waterfallBusExclusive
