@@ -1,0 +1,28 @@
+name: Remote SDR gateway tests
+
+on:
+  push:
+    paths:
+      - "gateway/remote_sdr/**"
+      - ".github/workflows/remote-sdr-gateway.yml"
+  pull_request:
+    paths:
+      - "gateway/remote_sdr/**"
+      - ".github/workflows/remote-sdr-gateway.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  protocol-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install gateway dependencies
+        run: python -m pip install -r gateway/remote_sdr/requirements.txt
+      - name: Run receive-only protocol tests
+        working-directory: gateway/remote_sdr
+        run: python -m unittest discover -s . -p 'test_*.py' -v
