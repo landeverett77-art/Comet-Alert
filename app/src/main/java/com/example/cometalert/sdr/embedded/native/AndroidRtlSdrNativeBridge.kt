@@ -28,7 +28,7 @@ class AndroidRtlSdrNativeBridge(context: Context) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     @Volatile private var nativeHandle: Long = 0L
 
-    suspend fun openFirstSupportedDevice(): UsbDevice? {
+    suspend fun openFirstSupportedDevice(): Boolean {
         check(!closed.get()) { "Receiver is closed" }
         val fd = usb.findAndOpen(
             vendorIds = SUPPORTED_VID_PIDS.map { it.first }.toSet(),
@@ -37,7 +37,7 @@ class AndroidRtlSdrNativeBridge(context: Context) : AutoCloseable {
         try {
             nativeHandle = nativeOpenFromFd(fd)
             check(nativeHandle != 0L) { "librtlsdr returned a null device handle" }
-            return null // Device identity is queried separately by UsbManager if needed.
+            return true
         } catch (t: Throwable) {
             usb.close()
             throw t
