@@ -19,6 +19,7 @@ import com.example.cometalert.scanner.favorites.SdsGltRecord
 import com.example.cometalert.scanner.favorites.SdsGltFavoritesParser
 import com.example.cometalert.scanner.waterfall.WaterfallFrame
 import com.example.cometalert.scanner.waterfall.SdsGstStatusParser
+import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -203,8 +204,14 @@ class SdsScannerController(private val context: Context) : Closeable {
                 if (socket != null && detected != SdsModel.SDS200) { fail(IllegalStateException("Native UDP control is supported only by SDS200.")); return }
                 if (detected == SdsModel.UNKNOWN) { listener?.onError("Unsupported scanner model: " + reported); return }
                 capabilities = SdsModelCapabilities.forModel(detected)
-                listOf("VER", "VOL", "SQL", "STS", "GSI").forEach(::sendNow)
-                state.copy(model = detected.name)
+                listOf("VER", "VOL", "SQL", "STS").forEach(::sendNow)
+                when (detected) {
+                    SdsModel.SDS100 -> sendNow("GSI")
+                    SdsModel.SDS150 -> sendNow("GCS")
+                    SdsModel.SDS200 -> Unit // SDS200 has no handheld battery telemetry.
+                    SdsModel.UNKNOWN -> Unit
+                }
+                state.copy(model = detected.name, batteryTelemetry = null)
             }
             "VER" -> state.copy(firmware = fields.getOrNull(1))
             "VOL" -> state.copy(volume = fields.getOrNull(1)?.toIntOrNull())
@@ -212,10 +219,9 @@ class SdsScannerController(private val context: Context) : Closeable {
             "STS" -> state.copy(status = fields.drop(1).joinToString(","))
             "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
             "GWF" -> {
-                val rawBins = fields.drop(1).let { if (it.lastOrNull().isNullOrEmpty()) it.dropLast(1) else it }
-                val bins = rawBins.mapNotNull { it.toIntOrNull() }
-                if (bins.size == 240 && bins.size == rawBins.size) {
-                    waterfallOutput.tryEmit(WaterfallFrame(bins.toIntArray()))
+                val frame = SdsGwfFrameParser.parse(text)
+                if (frame != null) {
+                    waterfallOutput.tryEmit(frame)
                     state.copy(waterfallFrameCount = state.waterfallFrameCount + 1, status = "Waterfall frame received • 240 bins")
                 } else state.copy(status = "GWF frame rejected • expected 240 numeric bins")
             }
