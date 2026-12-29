@@ -838,19 +838,16 @@ private class RadarView(context: Context) : View(context) {
 
         val target = rangeMeters
         if (target != null) {
+            // A concentric range ring communicates distance without inventing a target bearing.
             val ringPosition = (target / 250.0).coerceIn(0.08, 1.0).toFloat()
-            val dotAngle = Math.toRadians(38.0)
-            paint.style = Paint.Style.FILL
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3f
             paint.color = when {
                 target < alertRange -> Color.rgb(255, 75, 85)
                 target < 50.0 -> Color.rgb(255, 190, 65)
                 else -> Color.rgb(90, 225, 255)
             }
-            canvas.drawCircle(
-                cx + kotlin.math.cos(dotAngle).toFloat() * radius * ringPosition,
-                cy + kotlin.math.sin(dotAngle).toFloat() * radius * ringPosition,
-                6f, paint
-            )
+            canvas.drawCircle(cx, cy, radius * ringPosition, paint)
         }
 
         paint.style = Paint.Style.FILL
