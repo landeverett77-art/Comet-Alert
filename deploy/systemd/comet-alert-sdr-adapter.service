@@ -8,7 +8,9 @@ User=comet-sdr
 Group=comet-sdr
 EnvironmentFile=/etc/comet-alert/adapter.env
 WorkingDirectory=/opt/comet-alert/sdr-native-adapter
-ExecStart=/opt/comet-alert/sdr-native-adapter/build/install/sdr-native-adapter/bin/sdr-native-adapter\nExecStartPost=/usr/bin/python3 -c 'import socket,time; s=socket.socket(); deadline=time.monotonic()+20;\nwhile time.monotonic()<deadline:\n try: s.connect(("127.0.0.1",18765)); s.close(); break\n except OSError: time.sleep(0.25)\nelse: raise SystemExit("SoapySDR adapter did not bind 127.0.0.1:18765")'\nTimeoutStartSec=30
+ExecStart=/opt/comet-alert/sdr-native-adapter/build/install/sdr-native-adapter/bin/sdr-native-adapter
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 80); do /usr/bin/python3 -c "import socket; s=socket.create_connection((\"127.0.0.1\",18765), timeout=.2); s.close()" >/dev/null 2>&1 && exit 0; sleep .25; done; echo "SoapySDR adapter did not bind 127.0.0.1:18765" >&2; exit 1'
+TimeoutStartSec=30
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=true
