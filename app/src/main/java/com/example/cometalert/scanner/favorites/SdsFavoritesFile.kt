@@ -37,11 +37,12 @@ object SdsFavoritesFile {
 
 /** Local-copy transaction only; scanner mass-storage writes are intentionally not exposed here. */
 class FavoritesLocalTransaction(private val target:File) {
-    private val backup=File(target.parentFile,target.name+".comet-backup")
+    private val directory=target.absoluteFile.parentFile
+    private val backup=File(directory,target.name+".comet-backup")
     fun commit(replacement:ByteArray) {
         require(target.exists()){"Existing source file required for snapshot backup."}
         Files.copy(target.toPath(),backup.toPath(),StandardCopyOption.REPLACE_EXISTING)
-        val staging=File(target.parentFile,target.name+".comet-staging")
+        val staging=File(directory,target.name+".comet-staging")
         try {
             staging.writeBytes(replacement)
             require(SdsFavoritesFile.parse(staging.readBytes()).encode().contentEquals(replacement)){"Staged file did not round-trip."}
