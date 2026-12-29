@@ -15,14 +15,23 @@ internal class ProximityAudio(
 ) {
     @Volatile private var running = false
     @Volatile private var worker: Thread? = null
+    @Volatile private var activeTrack: AudioTrack? = null
 
     @Synchronized
     fun start() {
         if (worker != null) return
         running = true
-        worker = Thread({ playLoop() }, "comet-proximity-audio").apply {
+        val thread = Thread({ playLoop() }, "comet-proximity-audio").apply {
             isDaemon = true
-            start()
+        }
+        // Publish the worker before starting it so a very fast exit cannot leave
+        // a stale, non-null Thread reference behind.
+        worker = thread
+        try {
+            thread.start()
+        } catch (_: RuntimeException) {
+            running = false
+            worker = null
         }
     }
 
@@ -53,6 +62,8 @@ internal class ProximityAudio(
                 .setBufferSizeInBytes(maxOf(minBuffer, sampleRate * 90 / 1000 * 2))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) return
+            activeTrack = track
             track.play()
 
             while (running) {
@@ -63,10 +74,20 @@ internal class ProximityAudio(
                     val sampleCount = sampleRate * 45 / 1000
                     val samples = ShortArray(sampleCount) { index ->
                         (sin(2.0 * PI * frequency * index / sampleRate) *
-                            Short.MAX_VALUE * 0.45).toInt().toShort()
+                            Short.MAX_VALUE * 0.35).toInt().toShort()
                     }
-                    track.write(samples, 0, samples.size)
-                    Thread.sleep((50.0 + ratio * 1150.0).toLong())
+                    var offset = 0
+                    while (running && offset < samples.size) {
+                        val written = track.write(
+                            samples, offset, samples.size - offset, AudioTrack.WRITE_BLOCKING
+                        )
+                        if (written <= 0) {
+                            running = false
+                            break
+                        }
+                        offset += written
+                    }
+                    if (running) Thread.sleep((50.0 + ratio * 1150.0).toLong())
                 } else {
                     Thread.sleep(400L)
                 }
@@ -76,6 +97,7 @@ internal class ProximityAudio(
         } catch (_: Exception) {
             // Audio is optional; BLE monitoring continues if the output is unavailable.
         } finally {
+            activeTrack = null
             runCatching { track?.pause() }
             runCatching { track?.flush() }
             runCatching { track?.release() }
@@ -89,6 +111,9 @@ internal class ProximityAudio(
     @Synchronized
     fun stop() {
         running = false
+        // Pause first to unblock a pending streaming write on devices where
+        // interrupt alone does not wake AudioTrack.write().
+        runCatching { activeTrack?.pause() }
         worker?.interrupt()
     }
 }
