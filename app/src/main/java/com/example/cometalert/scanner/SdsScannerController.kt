@@ -317,7 +317,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             else -> state
         }
         if (next != state) { state = next; publish() }
-        if (fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR"))
+        if (fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") || fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR"))
             listener?.onError("Scanner rejected command: $text")
     }
 
