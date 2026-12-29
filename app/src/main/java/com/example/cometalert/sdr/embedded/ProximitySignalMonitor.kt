@@ -50,12 +50,13 @@ object KenoraGeofence {
         val a = kotlin.math.sin(deltaLat / 2) * kotlin.math.sin(deltaLat / 2) +
             kotlin.math.cos(lat1) * kotlin.math.cos(lat2) *
             kotlin.math.sin(deltaLon / 2) * kotlin.math.sin(deltaLon / 2)
-        val centralAngle = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+        val boundedA = a.coerceIn(0.0, 1.0)
+        val centralAngle = 2 * kotlin.math.atan2(kotlin.math.sqrt(boundedA), kotlin.math.sqrt(1 - boundedA))
         return EARTH_MEAN_RADIUS_METERS * centralAngle
     }
 
     fun contains(latitude: Double, longitude: Double): Boolean =
-        distanceMeters(latitude, longitude) <= RADIUS_METERS
+        distanceMeters(latitude, longitude) <= RADIUS_METERS.toDouble()
 }
 
 data class ProximityListenAlert(
