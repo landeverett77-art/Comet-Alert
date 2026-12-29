@@ -62,15 +62,15 @@ class JnaSoapyRxNativeBridge(
     }
 
     override fun listSampleRates(deviceHandle: Long, direction: Int, channel: Int): List<Double> {
-        requireRx(direction); val n = IntByReference()
+        requireRx(direction); val n = LongByReference()
         val p = lib.SoapySDRDevice_listSampleRates(Pointer(deviceHandle), RX, channel, n) ?: return emptyList()
         return try { if (n.value <= 0L) emptyList() else p.getDoubleArray(0, n.value.toInt()).toList() }
         finally { lib.SoapySDR_free(p) }
     }
 
     override fun getSampleRateRange(deviceHandle: Long, direction: Int, channel: Int): List<SampleRateRangeDto> {
-        requireRx(direction); val n = IntByReference()
-        return ranges(lib.SoapySDRDevice_getSampleRateRange(Pointer(deviceHandle), RX, channel, n), n.value)
+        requireRx(direction); val n = LongByReference()
+        return ranges(lib.SoapySDRDevice_getSampleRateRange(Pointer(deviceHandle), RX, channel, n), n.value.toInt())
             .map { SampleRateRangeDto(it.minimum, it.maximum) }
     }
 
@@ -80,7 +80,7 @@ class JnaSoapyRxNativeBridge(
     }
 
     override fun listGains(deviceHandle: Long, direction: Int, channel: Int): List<String> {
-        requireRx(direction); val n = IntByReference()
+        requireRx(direction); val n = LongByReference()
         return strings(lib.SoapySDRDevice_listGains(Pointer(deviceHandle), RX, channel, n), n.value)
     }
 
@@ -90,7 +90,7 @@ class JnaSoapyRxNativeBridge(
     }
 
     override fun getStreamFormats(deviceHandle: Long, direction: Int, channel: Int): List<String> {
-        requireRx(direction); val n = IntByReference()
+        requireRx(direction); val n = LongByReference()
         return strings(lib.SoapySDRDevice_getStreamFormats(Pointer(deviceHandle), RX, channel, n), n.value)
     }
 
