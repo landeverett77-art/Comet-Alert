@@ -37,7 +37,7 @@ class IqAudioPlayer(
     var audioGain: Float = 1f
 ) : AutoCloseable {
     private val track: AudioTrack
-    private val taps = 63
+    private val taps = 255
     private val ringI = FloatArray(taps)
     private val ringQ = FloatArray(taps)
     private val audioRing = FloatArray(taps)
@@ -96,18 +96,6 @@ class IqAudioPlayer(
         val coeff = lowPassCoefficients(taps, cutoffHz / inputRate)
         val audioCoefficients = lowPassCoefficients(taps, 0.30)
         val threshold = 10.0.pow(squelchThresholdDbfs / 10.0)
-        var powerSum = 0.0
-        for (n in 0 until frame.sampleCount) {
-            val i = frame.iq[n * 2].toDouble()
-            val q = frame.iq[n * 2 + 1].toDouble()
-            powerSum += i * i + q * q
-        }
-        val meanPower = powerSum / frame.sampleCount
-        if (meanPower < threshold) {
-            havePrevious = false
-            writeSilence((frame.sampleCount * outputSampleRateHz / inputRate).toInt())
-            return
-        }
 
         val phaseStep = 2.0 * PI * offsetHz / inputRate
         val ratio = inputRate / outputSampleRateHz
@@ -153,8 +141,12 @@ class IqAudioPlayer(
                         (magnitude - amDc) * 4f
                     }
                 }
+                // Gate on the selected, filtered channel power—not the full
+                // wideband passband, which may contain unrelated strong signals.
+                val channelPower = fi * fi + fq * fq
+                val gatedDemod = if (channelPower < threshold) 0f else demod
                 // Post-discriminator audio low-pass prevents aliasing at 48 kHz.
-                audioRing[audioRingPos] = demod
+                audioRing[audioRingPos] = gatedDemod
                 audioRingPos = (audioRingPos + 1) % taps
                 var filteredAudio = 0.0
                 var audioPos = audioRingPos
