@@ -7,7 +7,6 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -43,7 +42,7 @@ class IqAudioPlayer(
     private val audioRing = FloatArray(taps)
     private var audioRingPos = 0
     private var ringPos = 0
-    private var inputIndex = 0L
+    private var ncoPhase = 0.0
     private var nextOutputAt = 0.0
     private var prevI = 0f
     private var prevQ = 0f
@@ -103,7 +102,7 @@ class IqAudioPlayer(
         for (n in 0 until frame.sampleCount) {
             val sourceI = frame.iq[n * 2]
             val sourceQ = frame.iq[n * 2 + 1]
-            val phase = phaseStep * inputIndex
+            val phase = ncoPhase
             val c = cos(phase).toFloat()
             val s = sin(phase).toFloat()
             val mixedI = sourceI * c + sourceQ * s
@@ -111,7 +110,8 @@ class IqAudioPlayer(
             ringI[ringPos] = mixedI
             ringQ[ringPos] = mixedQ
             ringPos = (ringPos + 1) % taps
-            inputIndex++
+            ncoPhase += phaseStep
+            if (ncoPhase > PI || ncoPhase < -PI) ncoPhase %= (2.0 * PI)
             nextOutputAt -= 1.0
             if (nextOutputAt <= 0.0) {
                 var fi = 0.0
