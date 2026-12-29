@@ -4,6 +4,11 @@ import com.example.cometalert.scanner.favorites.SdsFavoritesFile
 import com.example.cometalert.scanner.audio.Sds200AudioPipeline
 import com.example.cometalert.scanner.radioreference.RadioReferenceCredentials
 import com.example.cometalert.scanner.radioreference.RadioReferenceSoapClient
+import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
+import com.example.cometalert.scanner.audio.PcmFrame
+import com.example.cometalert.scanner.audio.SdsWavRecorder
+import java.io.File
+import java.io.RandomAccessFile
 import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
@@ -47,6 +52,32 @@ class SdsFeatureFoundationTest {
         assertArrayEquals(byteArrayOf(0, 0), frame.pcm16le)
         val handheld = Sds200AudioPipeline(SdsModelCapabilities.forModel(SdsModel.SDS100))
         assertFalse(runCatching { handheld.decodeRtp(packet) }.isSuccess)
+    }
+
+    @Test fun gwfParserRequiresExactly240IntegerBins() {
+        val line = "GWF," + (0 until 240).joinToString(",") { it.toString() } + ","
+        val frame = SdsGwfFrameParser.parse(line)
+        assertNotNull(frame)
+        assertEquals(240, frame!!.bins.size)
+        assertEquals(239, frame.bins.last())
+        assertNull(SdsGwfFrameParser.parse("GWF,1,2,3"))
+        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString() }))
+    }
+
+    @Test fun wavRecorderWritesValidPcmHeaderAndPayload() {
+        val file = File.createTempFile("comet-sds", ".wav")
+        try {
+            SdsWavRecorder(file).use { it.write(PcmFrame(byteArrayOf(0, 0, 1, 0), 1, 1L)) }
+            RandomAccessFile(file, "r").use { input ->
+                val header = ByteArray(44)
+                input.readFully(header)
+                assertEquals("RIFF", String(header, 0, 4, Charsets.US_ASCII))
+                assertEquals("WAVE", String(header, 8, 4, Charsets.US_ASCII))
+                assertEquals("data", String(header, 36, 4, Charsets.US_ASCII))
+                assertEquals(4, (header[40].toInt() and 255) or ((header[41].toInt() and 255) shl 8))
+                assertEquals(48L, file.length())
+            }
+        } finally { file.delete() }
     }
 
     @Test fun radioReferenceRejectsCleartextEndpoints() {
