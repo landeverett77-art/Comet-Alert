@@ -383,12 +383,12 @@ class MainActivity : Activity() {
                 stationButton.apply {
                     textSize = 11f
                     minWidth = 0
-                    minHeight = 48
+                    minHeight = 24
                     setPadding(2, 4, 2, 4)
                     setTextColor(darkInk)
                     setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
                 }
-                addView(stationButton, LinearLayout.LayoutParams(0, 52, 1f).apply {
+                addView(stationButton, LinearLayout.LayoutParams(0, 26, 1f).apply {
                     setMargins(2, 4, 2, 4)
                 })
                 val mainScanButton = Button(this@MainActivity).apply {
@@ -396,7 +396,7 @@ class MainActivity : Activity() {
                     textSize = 15f
                     isAllCaps = true
                     minWidth = 0
-                    minHeight = 52
+                    minHeight = 26
                     setPadding(2, 4, 2, 4)
                     setTextColor(darkInk)
                     setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
@@ -405,7 +405,7 @@ class MainActivity : Activity() {
                         text = if (scanningPaused) "RESUME" else "SCAN"
                     }
                 }
-                addView(mainScanButton, LinearLayout.LayoutParams(0, 52, 1.15f).apply {
+                addView(mainScanButton, LinearLayout.LayoutParams(0, 26, 1.15f).apply {
                     setMargins(2, 4, 2, 4)
                 })
                 val sdsButton = Button(this@MainActivity).apply {
@@ -413,7 +413,7 @@ class MainActivity : Activity() {
                     textSize = 12f
                     isAllCaps = true
                     minWidth = 0
-                    minHeight = 52
+                    minHeight = 26
                     setPadding(2, 4, 2, 4)
                     setTextColor(darkInk)
                     setBackgroundTintList(android.content.res.ColorStateList.valueOf(orange))
@@ -421,11 +421,11 @@ class MainActivity : Activity() {
                         startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
                     }
                 }
-                addView(sdsButton, LinearLayout.LayoutParams(0, 52, 1f).apply {
+                addView(sdsButton, LinearLayout.LayoutParams(0, 26, 1f).apply {
                     setMargins(2, 4, 2, 4)
                 })
             }
-            addView(primaryControls, LinearLayout.LayoutParams(-1, 60).apply {
+            addView(primaryControls, LinearLayout.LayoutParams(-1, 34).apply {
                 setMargins(132, 2, 116, 6)
             })
             addView(modulationRow)
