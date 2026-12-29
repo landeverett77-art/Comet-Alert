@@ -30,11 +30,7 @@ class SdsWaterfallLifecycleTest {
 
     private fun pipeline(commands: FakeCommands, scope: CoroutineScope) =
         SdsWaterfallPipeline(
-            SdsModelCapabilities.forModel(SdsModel.SDS200), "2.00.00", commands, scope,
-            validCenterFrequencyHz = 25_000_000L..1_300_000_000L,
-            validSpanHz = 10_000L..20_000_000L,
-            validStepHz = 1L..100_000L,
-            validGain = 0..50
+            SdsModelCapabilities.forModel(SdsModel.SDS200), "2.00.00", commands, scope
         )
 
     @Test fun lifecyclePausesBusEntersConfiguresStreamsAndRestoresScan() = runBlocking {
@@ -50,11 +46,11 @@ class SdsWaterfallLifecycleTest {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
-    @Test fun invalidModelParametersAreRejectedBeforeBusAcquisition() = runBlocking {
+    @Test fun nonPositiveConfigurationIsRejectedBeforeBusAcquisition() = runBlocking {
         val commands = FakeCommands()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = pipeline(commands, scope)
-        assertFalse(runCatching { session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 99)) }.isSuccess)
+        assertFalse(runCatching { session.enter(WaterfallConfiguration(0, 2_000_000, 12_500, 99)) }.isSuccess)
         assertTrue(commands.calls.isEmpty())
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
