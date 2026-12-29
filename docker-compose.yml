@@ -1,0 +1,7 @@
+services:
+  android-apk:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./dist:/output
