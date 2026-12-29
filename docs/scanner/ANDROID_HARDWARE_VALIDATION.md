@@ -47,3 +47,13 @@ For every model, record: model string from MDL, raw VER response, raw GSI/PSI XM
 ## Release gate
 
 Do not mark Waterfall verified or enable its command adapter until the protocol profile is backed by per-model traces and the Android hardware matrix has been run. CI/unit tests are not substitutes for physical scanner validation.
+
+## External SDS200 Waterfall corroboration (not local hardware acceptance)
+
+The public stevenboyd78/sdsctl repository documents a physical SDS200 LAN observation on scanner firmware 1.26.01: GST status, PWF,OK acknowledgement, and one fresh GWF text record per GWF,1,ON request. Its captured record shape is 240 lowercase hexadecimal values followed by a trailing comma. This is request/response polling, not an unsolicited push stream. The report explicitly leaves the hexadecimal scale uncalibrated and does not establish dBm/RSSI.
+
+The same report lists observed span values from 360 kHz through 17.28 MHz; it does not establish a universal 1–50 MHz span range. It also says the scanner was manually placed in Waterfall mode, so it does not verify mode-enter or mode-exit commands, the paid upgrade key state, or a V_Screen transition caused by remote commands. SDS100 and SDS150 Waterfall operation remain unverified in that report; SDS150 is described as specification-only for the core physical matrix.
+
+This is third-party corroboration, not raw evidence captured from the user's scanners. It may guide parser and polling design, but it does not authorize a production protocol profile or remove the fail-closed gate.
+
+Reference: https://github.com/stevenboyd78/sdsctl/blob/main/docs/daemon-waterfall.md and https://github.com/stevenboyd78/sdsctl/blob/main/docs/advanced-protocol-research.md
