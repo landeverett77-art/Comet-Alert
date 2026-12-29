@@ -282,7 +282,7 @@ class MainActivity : Activity() {
 
         fun tile(label: String, subtitle: String, action: () -> Unit): TextView =
             TextView(this).apply {
-                text = label + "\\n" + subtitle
+                text = label + "\n" + subtitle
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(0xFFE0F2FE.toInt())
@@ -302,7 +302,7 @@ class MainActivity : Activity() {
                 tile("SEARCH", "Nearby devices") {
                     val found = targets.values.sortedBy { it.meters }
                     detailView.text = if (found.isEmpty()) "SEARCH • No BLE advertisements detected yet."
-                    else found.take(12).joinToString("\\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
+                    else found.take(12).joinToString("\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
                 },
                 tile("SCANNER", "Pause / resume") { pauseButton.performClick() },
                 tile("MAP", "Street / Earth") { mapModeButton.performClick() }
@@ -311,10 +311,10 @@ class MainActivity : Activity() {
                 tile("CAPTURE", "Status snapshot") {
                     val closest = closestTarget()?.value
                     detailView.text = "CAPTURED STATUS • " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()) +
-                        "\\nStation: " + if (stationEnabled) "ON" else "OFF" +
-                        "\\nBLE: " + if (scanActive) "SCANNING" else "STOPPED" +
-                        "\\nTargets: " + targets.size +
-                        "\\nClosest: " + (closest?.let { it.name + " ~" + it.meters.toInt() + " m" } ?: "none")
+                        "\nStation: " + if (stationEnabled) "ON" else "OFF" +
+                        "\nBLE: " + if (scanActive) "SCANNING" else "STOPPED" +
+                        "\nTargets: " + targets.size +
+                        "\nClosest: " + (closest?.let { it.name + " ~" + it.meters.toInt() + " m" } ?: "none")
                 },
                 tile("UTILITIES", "Permissions") {
                     val checks = listOf(
@@ -324,7 +324,7 @@ class MainActivity : Activity() {
                         "Bluetooth connect" to Manifest.permission.BLUETOOTH_CONNECT,
                         "Notifications" to Manifest.permission.POST_NOTIFICATIONS
                     )
-                    detailView.text = checks.joinToString("\\n") { (label, permission) ->
+                    detailView.text = checks.joinToString("\n") { (label, permission) ->
                         val available = Build.VERSION.SDK_INT < 31 && permission.startsWith("android.permission.BLUETOOTH") ||
                             Build.VERSION.SDK_INT < 33 && permission == Manifest.permission.POST_NOTIFICATIONS ||
                             ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
@@ -335,12 +335,12 @@ class MainActivity : Activity() {
                 },
                 tile("SETTINGS", "Map mode") { mapModeButton.performClick() },
                 tile("DEBUG", "Scanner stats") {
-                    detailView.text = "DIAGNOSTICS\\nBLE active: " + scanActive +
-                        "\\nStation enabled: " + stationEnabled +
-                        "\\nPaused: " + scanningPaused +
-                        "\\nTracked advertisements: " + targets.size +
-                        "\\nSelected category: " + selectedBand +
-                        "\\nBearing: unavailable from BLE RSSI"
+                    detailView.text = "DIAGNOSTICS\nBLE active: " + scanActive +
+                        "\nStation enabled: " + stationEnabled +
+                        "\nPaused: " + scanningPaused +
+                        "\nTracked advertisements: " + targets.size +
+                        "\nSelected category: " + selectedBand +
+                        "\nBearing: unavailable from BLE RSSI"
                 }
             )
         )
