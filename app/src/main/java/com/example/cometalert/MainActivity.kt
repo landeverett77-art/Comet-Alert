@@ -132,7 +132,13 @@ class MainActivity : Activity() {
             setTextColor(0xFFE2E8F0.toInt())
             setPadding(16, 8, 16, 8)
         }
-        monitorView = TextView(this).apply {\n            text = "FSET PAGE • WEBSITE MONITOR STARTING"\n            textSize = 12f\n            setTextColor(0xFF93C5FD.toInt())\n            setPadding(12, 8, 12, 8)\n        }\n        bandView = TextView(this).apply {
+        monitorView = TextView(this).apply {
+            text = "FSET PAGE • WEBSITE MONITOR STARTING"
+            textSize = 12f
+            setTextColor(0xFF93C5FD.toInt())
+            setPadding(12, 8, 12, 8)
+        }
+        bandView = TextView(this).apply {
             text = "MONITOR CATEGORY: RF • read-only"
             textSize = 12f
             setTextColor(0xFF93C5FD.toInt())
@@ -255,20 +261,24 @@ class MainActivity : Activity() {
         super.onResume()
         map.onResume()
         activityVisible = true
-        startCameraMonitor()\n        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
+        startCameraMonitor()
+        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
         ui.post(refreshRunnable)
     }
 
     override fun onPause() {
         activityVisible = false
-        cameraMonitor?.stop()\n        stopMonitoringResources()
+        cameraMonitor?.stop()
+        stopMonitoringResources()
         map.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
-        cameraMonitor?.stop()\n        cameraMonitor = null\n        stopMonitoringResources()
+        cameraMonitor?.stop()
+        cameraMonitor = null
+        stopMonitoringResources()
         ui.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
