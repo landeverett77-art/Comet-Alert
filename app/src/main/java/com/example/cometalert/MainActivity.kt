@@ -702,7 +702,7 @@ class MainActivity : Activity() {
     @SuppressLint("MissingPermission")
     private fun startProximityAudio() {
         if (proximityAudio != null) return
-        val audio = ProximityAudio(this) {
+        val audio = ProximityAudio {
             val now = System.currentTimeMillis()
             targets.values.asSequence()
                 .filter { now - it.seenAt <= 6_000L }
