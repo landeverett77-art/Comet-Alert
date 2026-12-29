@@ -172,7 +172,7 @@ class ScannerActivity : Activity() {
         waterfallPipeline = pipeline
         waterfallCollector = activityScope.launch {
             pipeline.frames.collect { frame ->
-                details.text = "LIVE WATERFALL • ${frame.bins.size} bins\nPeak: ${frame.bins.maxOrNull() ?: "—"} • Min: ${frame.bins.minOrNull() ?: "—"}"
+                details.text = "LIVE WATERFALL • ${frame.bins.size} raw hex bins (uncalibrated)\nPeak: ${frame.bins.maxOrNull() ?: "—"} • Min: ${frame.bins.minOrNull() ?: "—"}"
             }
         }
         activityScope.launch {
