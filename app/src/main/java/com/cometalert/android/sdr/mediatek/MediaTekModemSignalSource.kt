@@ -90,7 +90,8 @@ class MediaTekModemSignalSource(context: Context) {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun toSample(info: CellInfo): ModemRfSample? = when (info) {
+    private fun toSample(info: CellInfo): ModemRfSample? {
+        return when (info) {
         is CellInfoNr -> {
             val identity = info.cellIdentity as? CellIdentityNr ?: return null
             val signal = info.cellSignalStrength as? CellSignalStrengthNr ?: return null
@@ -120,5 +121,6 @@ class MediaTekModemSignalSource(context: Context) {
             )
         }
         else -> null
+        }
     }
 }
