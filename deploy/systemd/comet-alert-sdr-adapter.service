@@ -1,0 +1,22 @@
+[Unit]
+Description=Comet Alert local receive-only SoapySDR adapter sidecar
+After=network.target
+
+[Service]
+Type=simple
+User=comet-sdr
+Group=comet-sdr
+EnvironmentFile=/etc/comet-alert/adapter.env
+WorkingDirectory=/opt/comet-alert/sdr-native-adapter
+ExecStart=/opt/comet-alert/sdr-native-adapter/build/install/sdr-native-adapter/bin/sdr-native-adapter
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
