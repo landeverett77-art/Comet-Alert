@@ -52,7 +52,7 @@ class SoapyRxOnlyDriverAdapter(
  override fun readRxFrequencyRanges()=native.getFrequencyRange(device,rx(),channel)
  override fun readRxSampleRates()=native.listSampleRates(device,rx(),channel)
  override fun readRxSampleRateRanges()=native.getSampleRateRange(device,rx(),channel)
- override fun readRxOverallGainRange():ClosedFloatingPointRange<Double>{val g=native.getGainRange(device,rx(),channel);return g.minDb..g.maxDb}
+ override fun readRxOverallGainRange():GainElementDto = native.getGainRange(device,rx(),channel)
  override fun readRxGainElements()=native.listGains(device,rx(),channel).map{native.getElementGainRange(device,rx(),channel,it)}
  override fun readSupportedSampleFormats():Set<IqSampleFormat>{val formats=native.getStreamFormats(device,rx(),channel).toSet()
   return IqSampleFormat.entries.filter{it.name in formats}.toSet()
