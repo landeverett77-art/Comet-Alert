@@ -71,8 +71,8 @@ class RemoteSdrGatewayClient(
         })
     }
 
-    fun sendTune(request: SdrTuneRequest, capabilities: SdrDeviceCapabilities) {
-        SdrTuneValidator.validate(request, capabilities)
+    fun sendTune(request: SdrTuneRequest, deviceId: String, capabilities: GatewayCapabilities) {
+        SdrTuneValidator.validate(request, deviceId, capabilities)
         val message = JsonObject().apply {
             addProperty("type", "rx.tune")
             addProperty("deviceId", request.deviceId)
