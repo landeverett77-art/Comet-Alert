@@ -3,6 +3,8 @@ package com.example.cometalert
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
@@ -10,11 +12,9 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,8 +22,12 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.Gravity
-import android.widget.FrameLayout
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -31,80 +35,182 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.PI
 import kotlin.math.pow
-import kotlin.math.sin
 
+/** Read-only BLE proximity monitor. RSSI estimates range, not beacon GPS or radio frequency. */
 class MainActivity : Activity() {
-
     private lateinit var map: MapView
-    private lateinit var status: TextView
+    private lateinit var statusView: TextView
+    private lateinit var detailView: TextView
+    private lateinit var bandView: TextView
+    private lateinit var stationButton: Button
+    private lateinit var pauseButton: Button
+    private lateinit var holdButton: Button
 
-    private var me: GeoPoint? = null
-    private var started = false
-
-    private val targets = ConcurrentHashMap<String, Target>()
-    private val markers = HashMap<String, Marker>()
-    private var scanner: BluetoothLeScanner? = null
-    private var audio: ProximityAudio? = null
+    private var currentLocation: GeoPoint? = null
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
+    private var scanner: BluetoothLeScanner? = null
+    private var locationMarker: Marker? = null
+    private var pinnedAddress: String? = null
+    private var selectedBand = "RF"
+    private var stationEnabled = true
+    private var scanningPaused = false
+    private var activityVisible = false
+    private var scanActive = false
+
+    private val targets = ConcurrentHashMap<String, Target>()
     private val ui = Handler(Looper.getMainLooper())
+    private val notificationManager by lazy {
+        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    }
 
-    data class Target(
-        val identity: String,
-        val rssi: Int,
-        val distance: Double,
-        val timestamp: Long,
-        val where: GeoPoint?
-    )
+    private data class Target(val name: String, val rssi: Int, val meters: Double, val seenAt: Long)
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        Configuration.getInstance().load(this, getSharedPreferences("osm", MODE_PRIVATE))
-        Configuration.getInstance().userAgentValue = packageName
-
-        map = MapView(this).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            controller.setZoom(17.0)
+    private val scanCallback = object : ScanCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val address = try { result.device.address } catch (_: SecurityException) { return }
+            val name = result.scanRecord?.deviceName?.takeIf { it.isNotBlank() } ?: "Unnamed BLE beacon"
+            val meters = 10.0.pow((-59.0 - result.rssi) / 22.0).coerceIn(0.5, 250.0)
+            val isNew = !targets.containsKey(address)
+            targets[address] = Target(name, result.rssi, meters, System.currentTimeMillis())
+            if (isNew) ui.post { alertNewTarget(name, meters) }
         }
 
-        status = TextView(this).apply {
-            text = "Starting..."
-            setBackgroundColor(0xCC000000.toInt())
-            setTextColor(0xFF00FF00.toInt())
-            setPadding(32, 32, 32, 32)
-            textSize = 15f
-        }
-
-        setContentView(FrameLayout(this).apply {
-            addView(map)
-            addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        })
-
-        if (hasRequiredPermissions()) {
-            startApp()
-        } else {
-            requestPermissions(requiredPermissions(), 1)
+        override fun onScanFailed(errorCode: Int) {
+            ui.post {
+                scanActive = false
+                statusView.text = "BLE SCAN ERROR • " + errorCode
+                detailView.text = "Check Bluetooth availability and app permissions."
+                updateControls()
+            }
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    private val locationUpdates = LocationListener { location: Location ->
+        currentLocation = GeoPoint(location.latitude, location.longitude)
+        updateLocationMarker()
+    }
 
-        if (requestCode != 1) return
-
-        if (hasRequiredPermissions()) {
-            startApp()
-        } else {
-            showPermissionMessage()
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            refreshDashboard()
+            ui.postDelayed(this, 1000L)
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Configuration.getInstance().load(this, getSharedPreferences("osm", MODE_PRIVATE))
+        Configuration.getInstance().userAgentValue = packageName
+        createNotificationChannel()
+        buildDashboard()
+        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
+        else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
+        requestNotificationPermissionIfNeeded()
+    }
+
+    private fun buildDashboard() {
+        map = MapView(this).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            controller.setZoom(16.0)
+        }
+        statusView = TextView(this).apply {
+            text = "COMET ALERT • INITIALIZING"
+            textSize = 14f
+            setTextColor(0xFF22C55E.toInt())
+            setPadding(16, 12, 16, 12)
+            setBackgroundColor(0xE610172A.toInt())
+        }
+        detailView = TextView(this).apply {
+            text = "Waiting for location and Bluetooth permissions."
+            textSize = 12f
+            setTextColor(0xFFE2E8F0.toInt())
+            setPadding(16, 8, 16, 8)
+        }
+        bandView = TextView(this).apply {
+            text = "MONITOR CATEGORY: RF • read-only"
+            textSize = 12f
+            setTextColor(0xFF93C5FD.toInt())
+            setPadding(12, 8, 12, 8)
+        }
+
+        stationButton = Button(this).apply {
+            text = "STATION: ON"
+            setOnClickListener {
+                stationEnabled = !stationEnabled
+                if (stationEnabled) beginMonitoringIfAllowed() else {
+                    stopBleScan()
+                    statusView.text = "STATION OFF • MONITORING STOPPED"
+                }
+                updateControls()
+            }
+        }
+        pauseButton = Button(this).apply {
+            text = "PAUSE SCAN"
+            setOnClickListener {
+                scanningPaused = !scanningPaused
+                if (scanningPaused) {
+                    stopBleScan()
+                    statusView.text = "SCAN PAUSED • STATION REMAINS ON"
+                } else beginMonitoringIfAllowed()
+                updateControls()
+            }
+        }
+        holdButton = Button(this).apply {
+            text = "HOLD TARGET"
+            setOnClickListener {
+                pinnedAddress = if (pinnedAddress == null) closestTarget()?.key else null
+                updateControls()
+                refreshDashboard()
+            }
+        }
+
+        val bandButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("HF", "VHF", "UHF", "FM", "RF").forEach { band ->
+            bandButtons.addView(Button(this).apply {
+                text = band
+                minWidth = 0
+                setPadding(6, 4, 6, 4)
+                setOnClickListener {
+                    selectedBand = band
+                    bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
+                    updateControls()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(pauseButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0F172A.toInt())
+            addView(statusView)
+            addView(detailView)
+            addView(bandView)
+            addView(bandButtons)
+            addView(controls)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0F172A.toInt())
+            addView(map, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(ScrollView(this@MainActivity).apply {
+                isFillViewport = true
+                addView(panel)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        setContentView(root)
+        updateControls()
     }
 
     private fun requiredPermissions(): Array<String> {
@@ -113,290 +219,264 @@ class MainActivity : Activity() {
             Manifest.permission.ACCESS_FINE_LOCATION
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            permissions.add(Manifest.permission.BLUETOOTH_SCAN)
+            permissions += Manifest.permission.BLUETOOTH_SCAN
+            permissions += Manifest.permission.BLUETOOTH_CONNECT
         }
         return permissions.toTypedArray()
     }
 
-    private fun hasRequiredPermissions(): Boolean {
-        return requiredPermissions().all {
+    private fun hasRequiredPermissions(): Boolean =
+        requiredPermissions().all {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
-    private fun showPermissionMessage() {
-        val approximateGranted =
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        val preciseGranted =
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-        status.text = if (approximateGranted && !preciseGranted) {
-            "Approximate location only; allow precise location to scan"
-        } else {
-            "Permissions needed (Bluetooth scan + precise location)"
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_PERMISSIONS) {
+            if (hasRequiredPermissions()) beginMonitoringIfAllowed() else {
+                statusView.text = "PERMISSIONS REQUIRED"
+                detailView.text = "Allow precise location and Bluetooth scan/connect for full monitoring."
+            }
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun startApp() {
-        if (!hasRequiredPermissions()) {
-            showPermissionMessage()
-            return
-        }
-        if (started) return
-        started = true
-
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        locationListener = LocationListener { loc ->
-            me = GeoPoint(loc.latitude, loc.longitude)
-            map.controller.animateTo(me)
-        }
-        locationManager?.requestLocationUpdates(
-            LocationManager.GPS_PROVIDER,
-            1000L,
-            0f,
-            locationListener!!
-        )
-
-        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        scanner = manager.adapter?.bluetoothLeScanner
-        if (scanner == null) {
-            status.text = "Turn Bluetooth on, then reopen the app"
-            return
-        }
-
-        scanner?.startScan(
-            null,
-            ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                .build(),
-            scanCallback
-        )
-
-        audio = ProximityAudio().also { it.start() }
-        ui.post(refreshRunnable)
     }
 
     override fun onResume() {
         super.onResume()
         map.onResume()
+        activityVisible = true
+        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
+        ui.removeCallbacks(refreshRunnable)
+        ui.post(refreshRunnable)
     }
 
     override fun onPause() {
-        super.onPause()
+        activityVisible = false
+        stopMonitoringResources()
         map.onPause()
-        stopTracking()
+        super.onPause()
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        stopTracking()
+        stopMonitoringResources()
         ui.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
-    private fun stopTracking() {
-        locationListener?.let { ll ->
-            locationManager?.removeUpdates(ll)
+    @SuppressLint("MissingPermission")
+    private fun beginMonitoringIfAllowed() {
+        if (!activityVisible || !stationEnabled || scanningPaused || !hasRequiredPermissions()) return
+        startLocationUpdates()
+        startBleScan()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLocationUpdates() {
+        if (locationListener != null) return
+        val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        locationManager = manager
+        locationListener = locationUpdates
+        try {
+            val provider = when {
+                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider == null) {
+                detailView.text = "Location is off. Enable device location to place your phone on the map."
+                return
+            }
+            manager.requestLocationUpdates(provider, 1500L, 2f, locationUpdates)
+            manager.getLastKnownLocation(provider)?.let {
+                currentLocation = GeoPoint(it.latitude, it.longitude)
+                updateLocationMarker()
+            }
+        } catch (_: SecurityException) {
+            detailView.text = "Location permission is unavailable."
+        } catch (_: IllegalArgumentException) {
+            detailView.text = "No location provider is available."
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBleScan() {
+        if (scanActive || !activityVisible || !stationEnabled || scanningPaused) return
+        try {
+            val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+            val adapter = manager.adapter
+            if (adapter == null || !adapter.isEnabled) {
+                statusView.text = "BLUETOOTH OFF"
+                detailView.text = "Turn Bluetooth on in Android Settings, then return to Comet Alert."
+                return
+            }
+            scanner = adapter.bluetoothLeScanner
+            val activeScanner = scanner
+            if (activeScanner == null) {
+                statusView.text = "BLE SCANNER UNAVAILABLE"
+                return
+            }
+            activeScanner.startScan(
+                null,
+                ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+                scanCallback
+            )
+            scanActive = true
+            statusView.text = "SCANNING • " + selectedBand + " CATEGORY"
+        } catch (_: SecurityException) {
+            statusView.text = "BLUETOOTH PERMISSION REQUIRED"
+        } catch (_: IllegalStateException) {
+            statusView.text = "BLUETOOTH SCANNER BUSY"
+        }
+        updateControls()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopBleScan() {
+        try {
+            if (scanActive) scanner?.stopScan(scanCallback)
+        } catch (_: SecurityException) {
+            // Permission can be revoked while the app is open.
+        } finally {
+            scanActive = false
+            scanner = null
+            updateControls()
+        }
+    }
+
+    private fun stopMonitoringResources() {
+        stopBleScan()
+        try {
+            locationListener?.let { locationManager?.removeUpdates(it) }
+        } catch (_: SecurityException) {
+            // Permission can be revoked while the app is open.
         }
         locationListener = null
         locationManager = null
-
-        scanner?.stopScan(scanCallback)
-        scanner = null
-
-        audio?.stop()
-        audio = null
     }
 
-    private fun isTargetDevice(name: String, address: String): Boolean {
-        return name.contains("axon", true) || address.startsWith("00:25:DF", true)
+    private fun updateLocationMarker() {
+        val point = currentLocation ?: return
+        if (locationMarker == null) {
+            locationMarker = Marker(map).apply {
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                title = "Your device location"
+                subDescription = "BLE range is estimated from signal strength; this is not the beacon's GPS position."
+                map.overlays.add(this)
+            }
+        }
+        locationMarker?.position = point
+        if (map.zoomLevelDouble < 15.0) map.controller.setZoom(16.0)
+        map.controller.animateTo(point)
+        map.invalidate()
+    }
+
+    private fun closestTarget(): Map.Entry<String, Target>? =
+        targets.entries.minByOrNull { it.value.meters }
+
+    private fun refreshDashboard() {
+        val now = System.currentTimeMillis()
+        targets.entries.removeAll { now - it.value.seenAt > TARGET_TIMEOUT_MS }
+        val chosen = pinnedAddress?.let { key -> targets[key]?.let { key to it } }
+            ?: closestTarget()?.let { it.key to it.value }
+
+        if (chosen == null) {
+            if (stationEnabled && !scanningPaused && scanActive) {
+                statusView.text = "SCANNING • NO BEACONS DETECTED"
+                statusView.setTextColor(0xFF22C55E.toInt())
+            }
+            detailView.text = "BLE proximity uses signal strength. Beacon GPS coordinates are not broadcast by ordinary BLE advertisements."
+        } else {
+            val target = chosen.second
+            val range = target.meters
+            val level = when {
+                range < 15.0 -> "ALERT • CLOSE"
+                range < 50.0 -> "PROXIMITY • NEAR"
+                else -> "SIGNAL • DETECTED"
+            }
+            statusView.text = level + " • ~" + range.toInt() + " m"
+            statusView.setTextColor(
+                when {
+                    range < 15.0 -> 0xFFEF4444.toInt()
+                    range < 50.0 -> 0xFFF59E0B.toInt()
+                    else -> 0xFF22C55E.toInt()
+                }
+            )
+            val held = if (pinnedAddress == chosen.first) " • HOLD" else ""
+            detailView.text = target.name + held + "\nRSSI " + target.rssi +
+                " dBm • estimated range • last seen " + ((now - target.seenAt) / 1000L) +
+                "s ago\nMap pin marks your phone, not the beacon."
+        }
+        bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only • no RF tuning"
+        updateControls()
+        map.invalidate()
+    }
+
+    private fun updateControls() {
+        if (!::stationButton.isInitialized) return
+        stationButton.text = if (stationEnabled) "STATION: ON" else "STATION: OFF"
+        pauseButton.text = if (scanningPaused) "RESUME SCAN" else "PAUSE SCAN"
+        holdButton.text = if (pinnedAddress == null) "HOLD TARGET" else "RELEASE HOLD"
+        pauseButton.isEnabled = stationEnabled
+        holdButton.isEnabled = targets.isNotEmpty() || pinnedAddress != null
+    }
+
+    private fun alertNewTarget(name: String, distance: Double) {
+        if (isFinishing || isDestroyed) return
+        vibrate()
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Comet Alert • BLE signal detected")
+                .setContentText(name + " • estimated range " + distance.toInt() + " m")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            try {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            } catch (_: SecurityException) {
+                // In-app alert remains available if notifications are disabled.
+            }
+        }
     }
 
     private fun vibrate() {
         val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(300)
-        }
-    }
-
-    private val scanCallback = object : ScanCallback() {
-        override fun onScanResult(type: Int, result: ScanResult) {
-            val name = result.scanRecord?.deviceName ?: ""
-            val address = result.device.address
-            if (!isTargetDevice(name, address)) return
-
-            val isNew = !targets.containsKey(address)
-            targets[address] = Target(
-                identity = "Axon device",
-                rssi = result.rssi,
-                distance = 10.0.pow((-59.0 - result.rssi) / 25.0),
-                timestamp = System.currentTimeMillis(),
-                where = me
-            )
-
-            if (isNew) {
-                ui.post { vibrate() }
-            }
-        }
-    }
-
-    private val refreshRunnable = object : Runnable {
-        override fun run() {
-            val now = System.currentTimeMillis()
-            var closest: Target? = null
-
-            val iterator = targets.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                val target = entry.value
-                if (now - target.timestamp > 8000L) {
-                    iterator.remove()
-                    markers.remove(entry.key)?.let { marker ->
-                        map.overlays.remove(marker)
-                    }
-                    continue
-                }
-
-                if (closest == null || target.distance < closest.distance) {
-                    closest = target
-                }
-
-                target.where?.let { pos ->
-                    val marker = markers.getOrPut(entry.key) {
-                        Marker(map).also {
-                            it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                            map.overlays.add(it)
-                            it.setInfoWindow(null)
-                        }
-                    }
-
-                    marker.position = pos
-                    marker.title = if (target.distance < 15.0) {
-                        "ALERT • ${target.distance.toInt()}m"
-                    } else {
-                        "Beacon • ${target.distance.toInt()}m"
-                    }
-
-                    val iconRes = if (target.distance < 15.0) {
-                        R.drawable.marker_alert
-                    } else {
-                        R.drawable.marker_safe
-                    }
-
-                    marker.icon = ContextCompat.getDrawable(this@MainActivity, iconRes)
-                }
-            }
-
-            status.text = if (closest == null) {
-                "Scanning... nothing detected"
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(250L, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
-                "COMET ALERT: ~${closest.distance.toInt()} m (${closest.rssi} dBm)"
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(250L)
             }
-
-            status.setTextColor(
-                if (closest == null) 0xFF00FF00.toInt() else 0xFFFF4444.toInt()
-            )
-
-            map.invalidate()
-            ui.postDelayed(this, 1000L)
+        } catch (_: SecurityException) {
+            // Vibration is optional.
         }
     }
 
-    inner class ProximityAudio {
-        @Volatile private var running = false
-        @Volatile private var worker: Thread? = null
-
-        fun start() {
-            if (running) return
-            running = true
-
-            worker = Thread {
-                val rate = 44100
-                var track: AudioTrack? = null
-
-                try {
-                    track = AudioTrack.Builder()
-                        .setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                .build()
-                        )
-                        .setAudioFormat(
-                            AudioFormat.Builder()
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setSampleRate(rate)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .build()
-                        )
-                        .setBufferSizeInBytes(
-                            AudioTrack.getMinBufferSize(
-                                rate,
-                                AudioFormat.CHANNEL_OUT_MONO,
-                                AudioFormat.ENCODING_PCM_16BIT
-                            )
-                        )
-                        .setTransferMode(AudioTrack.MODE_STREAM)
-                        .build()
-
-                    track.play()
-
-                    while (running) {
-                        val now = System.currentTimeMillis()
-                        var nearest = Double.MAX_VALUE
-                        for (target in targets.values) {
-                            if (now - target.timestamp <= 6000L && target.distance < nearest) {
-                                nearest = target.distance
-                            }
-                        }
-
-                        if (nearest < 300.0) {
-                            val ratio = (nearest / 300.0).coerceIn(0.0, 1.0)
-                            val freq = 1200.0 - ratio * 600.0
-                            val n = rate * 45 / 1000
-                            val buffer = ShortArray(n) { i ->
-                                (sin(2.0 * PI * freq * i / rate) * Short.MAX_VALUE * 0.6).toInt().toShort()
-                            }
-                            track.write(buffer, 0, buffer.size)
-                            try {
-                                Thread.sleep((50 + ratio * 1150).toLong())
-                            } catch (_: InterruptedException) {
-                                break
-                            }
-                        } else {
-                            try {
-                                Thread.sleep(500L)
-                            } catch (_: InterruptedException) {
-                                break
-                            }
-                        }
-                    }
-                } catch (_: Throwable) {
-                    // ignore audio errors
-                } finally {
-                    try { track?.stop() } catch (_: Throwable) {}
-                    try { track?.release() } catch (_: Throwable) {}
-                    running = false
-                    worker = null
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Comet Alert proximity", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Alerts when a new nearby Bluetooth Low Energy beacon is detected."
                 }
-            }
-
-            worker?.start()
+            )
         }
+    }
 
-        fun stop() {
-            running = false
-            worker?.interrupt()
-            worker = null
-        }
+    private companion object {
+        const val REQUEST_PERMISSIONS = 100
+        const val REQUEST_NOTIFICATIONS = 101
+        const val CHANNEL_ID = "comet_alert_proximity"
+        const val NOTIFICATION_ID = 701
+        const val TARGET_TIMEOUT_MS = 12_000L
     }
 }
