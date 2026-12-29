@@ -63,7 +63,15 @@ class SoapyRxOnlyDriverAdapter(
  override fun setRxOverallGain(gainDb:Double){checkOpen();require(gainDb.isFinite());native.setGain(device,rx(),channel,gainDb)}
  override fun setRxElementGain(name:String,gainDb:Double){checkOpen();require(name in readRxGainElements().map{it.name});require(gainDb.isFinite());native.setElementGain(device,rx(),channel,name,gainDb)}
  override fun activateRxStream(format:IqSampleFormat){checkOpen();check(stream==null){"RX stream already active."};require(format in readSupportedSampleFormats())
-  val handle=native.setupRxStream(device,format,intArrayOf(channel));native.activateStream(device,handle);stream=handle;activeFormat=format
+  val handle=native.setupRxStream(device,format,intArrayOf(channel))
+  try {
+   native.activateStream(device,handle)
+   stream=handle
+   activeFormat=format
+  } catch (failure:Throwable) {
+   runCatching { native.closeStream(device,handle) }
+   throw failure
+  }
  }
  override fun readRxSamples(buffer:ByteBuffer,timeoutUs:Long):RxReadResult {checkOpen();require(buffer.isDirect){"DMA buffer must be direct."};require(timeoutUs>0)
   val format=checkNotNull(activeFormat){"RX stream is not active."};require(buffer.remaining()>0&&buffer.remaining()%format.bytesPerSample==0){"DMA buffer must align to sample size."}
@@ -72,6 +80,13 @@ class SoapyRxOnlyDriverAdapter(
   require(buffer.position()==before+result.samplesRead*format.bytesPerSample){"Native bridge returned inconsistent buffer position."}
   return result
  }
- override fun deactivateRxStream(){val handle=stream?:return;try{native.deactivateStream(device,handle)}finally{native.closeStream(device,handle);stream=null;activeFormat=null}}
+ override fun deactivateRxStream(){
+  val handle=stream?:return
+  try { native.deactivateStream(device,handle) }
+  finally {
+   try { native.closeStream(device,handle) }
+   finally { stream=null;activeFormat=null }
+  }
+ }
  override fun close(){if(closed)return;try{deactivateRxStream()}finally{native.unmakeDevice(device);closed=true}}
 }
