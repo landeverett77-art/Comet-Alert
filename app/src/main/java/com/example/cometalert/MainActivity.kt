@@ -79,7 +79,7 @@ class MainActivity : Activity() {
     private var locationMarker: Marker? = null
     private var cameraMonitor: CameraMonitor? = null
     private var pinnedAddress: String? = null
-    private var selectedBand = "RF"
+    private var selectedBand = "AM"
     private var alertRangeMeters = 15
     private var stationEnabled = true
     private var scanningPaused = false
@@ -255,7 +255,7 @@ class MainActivity : Activity() {
             )
         }
         lateinit var frequencyDial: FrequencyDialView
-        frequencyDial = FrequencyDialView(this, 0) { progress ->
+        frequencyDial = FrequencyDialView(this, 2272) { progress ->
             val range = bandRangeHz() ?: return@FrequencyDialView
             val span = range.second - range.first
             val stepHz = when (selectedBand) {
@@ -372,11 +372,11 @@ class MainActivity : Activity() {
             val faceRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(bandDial, LinearLayout.LayoutParams(104, 150))
-                addView(radioDisplay, LinearLayout.LayoutParams(0, 142, 1f))
-                addView(frequencyDial, LinearLayout.LayoutParams(84, 124))
+                addView(bandDial, LinearLayout.LayoutParams(88, 132))
+                addView(radioDisplay, LinearLayout.LayoutParams(0, 122, 1f))
+                addView(frequencyDial, LinearLayout.LayoutParams(64, 100))
             }
-            addView(faceRow, LinearLayout.LayoutParams(-1, 154))
+            addView(faceRow, LinearLayout.LayoutParams(-1, 136))
             addView(modulationRow)
             addView(squelchSlider)
             addView(gainSlider)
