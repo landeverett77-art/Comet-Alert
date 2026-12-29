@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
     private var toneGenerator: ToneGenerator? = null
+    private var proximityAudio: ProximityAudio? = null
     private var notificationPermissionRequested = false
     private var locationMarker: Marker? = null
     private var cameraMonitor: CameraMonitor? = null
@@ -686,6 +687,7 @@ class MainActivity : Activity() {
                 scanCallback
             )
             scanActive = true
+            startProximityAudio()
             statusView.text = "SCANNING • " + selectedBand + " CATEGORY"
         } catch (_: SecurityException) {
             statusView.text = "BLUETOOTH PERMISSION REQUIRED"
@@ -696,12 +698,26 @@ class MainActivity : Activity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun stopBleScan() {
+    private fun startProximityAudio() {
+        if (proximityAudio != null) return
+        val audio = ProximityAudio {
+            val now = System.currentTimeMillis()
+            targets.values.asSequence()
+                .filter { now - it.seenAt <= 6_000L }
+                .minOfOrNull { it.meters }
+        }
+        proximityAudio = audio
+        audio.start()
+    }
+
+    private fun stopBleScan()
         try {
             if (scanActive) runCatching { scanner?.stopScan(scanCallback) }
         } finally {
             scanActive = false
             scanner = null
+            proximityAudio?.stop()
+            proximityAudio = null
             updateControls()
         }
     }
