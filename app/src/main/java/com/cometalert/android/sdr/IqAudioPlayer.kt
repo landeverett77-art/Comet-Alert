@@ -8,6 +8,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -39,6 +40,8 @@ class IqAudioPlayer(
     private val taps = 63
     private val ringI = FloatArray(taps)
     private val ringQ = FloatArray(taps)
+    private val audioRing = FloatArray(taps)
+    private var audioRingPos = 0
     private var ringPos = 0
     private var inputIndex = 0L
     private var nextOutputAt = 0.0
@@ -89,8 +92,9 @@ class IqAudioPlayer(
             DemodulationMode.NBFM -> 7_500.0
             DemodulationMode.WFM -> 100_000.0
             DemodulationMode.AM -> 6_000.0
-        }.coerceAtMost(outputSampleRateHz * 0.45)
+        }
         val coeff = lowPassCoefficients(taps, cutoffHz / inputRate)
+        val audioCoefficients = lowPassCoefficients(taps, 0.30)
         val threshold = 10.0.pow(squelchThresholdDbfs / 10.0)
         var powerSum = 0.0
         for (n in 0 until frame.sampleCount) {
@@ -149,7 +153,16 @@ class IqAudioPlayer(
                         (magnitude - amDc) * 4f
                     }
                 }
-                var sample = demod * audioGain
+                // Post-discriminator audio low-pass prevents aliasing at 48 kHz.
+                audioRing[audioRingPos] = demod
+                audioRingPos = (audioRingPos + 1) % taps
+                var filteredAudio = 0.0
+                var audioPos = audioRingPos
+                for (k in 0 until taps) {
+                    audioPos = if (audioPos == 0) taps - 1 else audioPos - 1
+                    filteredAudio += audioRing[audioPos] * audioCoefficients[k]
+                }
+                var sample = filteredAudio.toFloat() * audioGain
                 if (mode != DemodulationMode.AM) {
                     val alpha = 1f - exp(-1f / (outputSampleRateHz * 75e-6f))
                     deemphasis += alpha * (sample - deemphasis)
