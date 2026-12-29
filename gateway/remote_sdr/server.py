@@ -1,10 +1,10 @@
 """Authenticated TLS 1.3 receive-only SDR control plane and framed IQ stream."""
 from __future__ import annotations
-import asyncio, importlib, json, logging, os, secrets, ssl, struct, time
+import asyncio, importlib, json, logging, os, secrets, socket, ssl, struct, time
 from datetime import datetime, timezone
 from typing import Any
 import jwt
-from aiohttp import WSMsgType, web
+from aiohttp import WSMsgType, web\nfrom zeroconf import ServiceInfo\nfrom zeroconf.asyncio import AsyncZeroconf
 from protocol import DeviceCapabilities, ProtocolError, TxForbidden, validate_command
 
 LOG = logging.getLogger("comet.remote_sdr")
@@ -159,7 +159,7 @@ def create_app() -> web.Application:
     app["jwt_key"]=os.environ["COMET_SDR_JWT_KEY"]
     app["jwt_issuer"]=os.environ.get("COMET_SDR_JWT_ISSUER","comet-alert-gateway")
     app["jwt_audience"]=os.environ.get("COMET_SDR_JWT_AUDIENCE","comet-alert")
-    app["backend_factory"]=os.environ["COMET_SDR_BACKEND"]
+    app["backend_factory"]=os.environ["COMET_SDR_BACKEND"]\n    app.on_startup.append(mdns_start)\n    app.on_cleanup.append(mdns_stop)
     app.router.add_get("/healthz",lambda _: web.json_response({"status":"ok"}))
     app.router.add_get("/v1/capabilities",capabilities_handler)
     app.router.add_post("/v1/session",session_handler)
@@ -177,6 +177,6 @@ def main():
     context.minimum_version=ssl.TLSVersion.TLSv1_3
     context.load_cert_chain(cert,key)
     web.run_app(create_app(),host=os.environ.get("COMET_SDR_BIND","0.0.0.0"),
-                port=int(os.environ.get("COMET_SDR_PORT","8765")),ssl_context=context)
+                port=int(os.environ.get("COMET_SDR_PORT","8443")),ssl_context=context)
 
 if __name__=="__main__": main()
