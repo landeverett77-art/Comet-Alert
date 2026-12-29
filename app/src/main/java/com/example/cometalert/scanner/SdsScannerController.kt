@@ -17,6 +17,10 @@ import com.example.cometalert.scanner.protocol.SdsModelCapabilities
 import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.favorites.SdsGltRecord
 import com.example.cometalert.scanner.favorites.SdsGltFavoritesParser
+import com.example.cometalert.scanner.waterfall.WaterfallFrame
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
 class SdsScannerController(private val context: Context) : Closeable {
@@ -24,7 +28,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         val model: String? = null, val firmware: String? = null,
         val volume: Int? = null, val squelch: Int? = null,
         val status: String? = null, val connected: Boolean = false,
-        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap(), val batteryTelemetry: String? = null, val waterfallMode: String? = null, val favoritesRecords: List<SdsGltRecord> = emptyList()
+        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap(), val batteryTelemetry: String? = null, val waterfallMode: String? = null, val favoritesRecords: List<SdsGltRecord> = emptyList(), val waterfallFrameCount: Long = 0L
     )
     interface Listener { fun onState(state: State); fun onLine(line: String); fun onError(message: String) }
 
@@ -39,6 +43,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Volatile private var reader: Thread? = null
     private val line = StringBuilder()
     private val xmlAssembler = SdsXmlResponseAssembler()
+    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(extraBufferCapacity = 8)
+    val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
 
     fun setListener(value: Listener?) { listener = value }
@@ -204,6 +210,15 @@ class SdsScannerController(private val context: Context) : Closeable {
             "SQL" -> state.copy(squelch = fields.getOrNull(1)?.toIntOrNull())
             "STS" -> state.copy(status = fields.drop(1).joinToString(","))
             "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
+            "GWF" -> {
+                val rawBins = fields.drop(1).let { if (it.lastOrNull().isNullOrEmpty()) it.dropLast(1) else it }
+                val bins = rawBins.mapNotNull { it.toIntOrNull() }
+                if (bins.size == 240 && bins.size == rawBins.size) {
+                    waterfallOutput.tryEmit(WaterfallFrame(bins.toIntArray()))
+                    state.copy(waterfallFrameCount = state.waterfallFrameCount + 1, status = "Waterfall frame received • 240 bins")
+                } else state.copy(status = "GWF frame rejected • expected 240 numeric bins")
+            }
+            "PWF" -> state.copy(status = "Waterfall publication response received")
             "GST" -> {
                 val displayForm = fields.getOrNull(1).orEmpty()
                 val tailStart = 2 + (2 * displayForm.length)
