@@ -6,7 +6,6 @@ import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.LongByReference
-import com.sun.jna.ptr.PointerByReference
 import java.nio.ByteBuffer
 
 /** Concrete libSoapySDR binding. No transmit API is declared or called. */
@@ -51,8 +50,8 @@ class JnaSoapyRxNativeBridge(
     }
 
     override fun listAntennas(deviceHandle: Long, direction: Int, channel: Int): List<String> {
-        requireRx(direction); val n = IntByReference()
-        return strings(lib.SoapySDRDevice_listAntennas(Pointer(deviceHandle), RX, channel, n), n.value)
+        requireRx(direction); val n = LongByReference()
+        return strings(lib.SoapySDRDevice_listAntennas(Pointer(deviceHandle), RX, channel, n), n.value.toInt())
     }
 
     override fun getFrequencyRange(deviceHandle: Long, direction: Int, channel: Int): List<FrequencyRangeDto> {
@@ -64,7 +63,7 @@ class JnaSoapyRxNativeBridge(
     override fun listSampleRates(deviceHandle: Long, direction: Int, channel: Int): List<Double> {
         requireRx(direction); val n = IntByReference()
         val p = lib.SoapySDRDevice_listSampleRates(Pointer(deviceHandle), RX, channel, n) ?: return emptyList()
-        return try { if (n.value <= 0) emptyList() else p.getDoubleArray(0, n.value).toList() }
+        return try { if (n.value <= 0L) emptyList() else p.getDoubleArray(0, n.value.toInt()).toList() }
         finally { lib.SoapySDR_free(p) }
     }
 
@@ -96,7 +95,7 @@ class JnaSoapyRxNativeBridge(
 
     override fun setFrequency(deviceHandle: Long, direction: Int, channel: Int, freqHz: Double) {
         requireRx(direction)
-        checkStatus(lib.SoapySDRDevice_setFrequency(Pointer(deviceHandle), RX, channel, freqHz, SoapySDRKwargs.ByValue()), "set RX frequency")
+        checkStatus(lib.SoapySDRDevice_setFrequency(Pointer(deviceHandle), RX, channel, freqHz, SoapySDRKwargs()), "set RX frequency")
     }
     override fun getFrequency(deviceHandle: Long, direction: Int, channel: Int): Double {
         requireRx(direction); return lib.SoapySDRDevice_getFrequency(Pointer(deviceHandle), RX, channel)
@@ -165,7 +164,7 @@ class JnaSoapyRxNativeBridge(
         if (ptr == null || count <= 0) return emptyList()
         val refs = ptr.getPointerArray(0, count)
         return try { refs.mapNotNull { it?.getString(0) } }
-        finally { lib.SoapySDRStrings_clear(PointerByReference(ptr), count) }
+        finally { lib.SoapySDRStrings_clear(ptr, count.toLong()) }
     }
 
     private fun ranges(ptr: Pointer?, count: Int): List<SoapySDRRange> {
