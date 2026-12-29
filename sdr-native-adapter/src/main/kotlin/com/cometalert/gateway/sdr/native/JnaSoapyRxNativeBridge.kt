@@ -2,6 +2,7 @@ package com.cometalert.gateway.sdr.native
 
 import com.cometalert.gateway.sdr.*
 import com.sun.jna.Native
+import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.LongByReference
@@ -136,10 +137,10 @@ class JnaSoapyRxNativeBridge(
         val bytes = buffer.remaining()
         require(bytes >= format.bytesPerSample && bytes % format.bytesPerSample == 0)
         val pointer = Native.getDirectBufferPointer(buffer).share(buffer.position().toLong())
-        val buffs = MemoryPointerArray(pointer)
+        val buffs = Memory(Native.POINTER_SIZE.toLong()).apply { setPointer(0, pointer) }
         val flags = IntByReference()
         val time = LongByReference()
-        val count = lib.SoapySDRDevice_readStream(Pointer(deviceHandle), Pointer(streamHandle), buffs.pointer, bytes / format.bytesPerSample, flags, time, timeoutUs)
+        val count = lib.SoapySDRDevice_readStream(Pointer(deviceHandle), Pointer(streamHandle), buffs, bytes / format.bytesPerSample, flags, time, timeoutUs)
         return when {
             count >= 0 -> {
                 buffer.position(buffer.position() + count * format.bytesPerSample)
