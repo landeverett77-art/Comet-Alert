@@ -16,6 +16,8 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -31,7 +33,6 @@ import android.os.Vibrator
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -45,24 +46,13 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.OnMapReadyCallback
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MarkerOptions
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.MapView as GoogleMapView
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 
 /** Read-only BLE proximity monitor. RSSI estimates range, not beacon GPS or radio frequency. */
 class MainActivity : Activity() {
     private lateinit var map: MapView
-    private lateinit var googleMapView: GoogleMapView
-    private lateinit var mapContainer: FrameLayout
     private lateinit var mapModeButton: Button
-    private var googleMap: GoogleMap? = null
-    private var googleMapMarker: com.google.android.gms.maps.model.Marker? = null
-    private var earthMode = false
     private lateinit var statusView: TextView
     private lateinit var detailView: TextView
     private lateinit var bandView: TextView
@@ -151,21 +141,6 @@ class MainActivity : Activity() {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             controller.setZoom(16.0)
-        }
-        googleMapView = GoogleMapView(this).apply {
-            onCreate(null)
-            visibility = View.GONE
-            getMapAsync { readyMap ->
-                googleMap = readyMap
-                readyMap.mapType = GoogleMap.MAP_TYPE_HYBRID
-                readyMap.uiSettings.isZoomControlsEnabled = true
-                readyMap.uiSettings.isCompassEnabled = true
-                currentLocation?.let { point ->
-                    val position = LatLng(point.latitude, point.longitude)
-                    googleMapMarker = readyMap.addMarker(MarkerOptions().position(position).title("Your device location"))
-                    readyMap.moveCamera(CameraUpdateFactory.newLatLngZoom(position, 16f))
-                }
-            }
         }
         radarView = RadarView(this)
         statusView = TextView(this).apply {
@@ -290,8 +265,8 @@ class MainActivity : Activity() {
         }
 
         mapModeButton = Button(this).apply {
-            text = "EARTH / SATELLITE"
-            setOnClickListener { setEarthMode(!earthMode) }
+            text = "OPEN GOOGLE MAPS • SATELLITE"
+            setOnClickListener { openGoogleMapsSatellite() }
         }
 
         val controls = LinearLayout(this).apply {
@@ -319,11 +294,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
-            mapContainer = FrameLayout(this@MainActivity).apply {
-                addView(map, FrameLayout.LayoutParams(-1, -1))
-                addView(googleMapView, FrameLayout.LayoutParams(-1, -1))
-            }
-            addView(mapContainer, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(map, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(ScrollView(this@MainActivity).apply {
                 isFillViewport = true
                 addView(panel)
@@ -378,7 +349,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
-        googleMapView.onResume()
         activityVisible = true
         if (stationEnabled) startCameraMonitor()
         if (stationEnabled && hasRequiredPermissions()) beginMonitoringIfAllowed()
@@ -392,7 +362,6 @@ class MainActivity : Activity() {
         ui.removeCallbacks(refreshRunnable)
         stopMonitoringResources()
         map.onPause()
-        googleMapView.onPause()
         super.onPause()
     }
 
@@ -400,7 +369,6 @@ class MainActivity : Activity() {
         cameraMonitor?.stop()
         cameraMonitor = null
         stopMonitoringResources()
-        googleMapView.onDestroy()
         ui.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -513,28 +481,27 @@ class MainActivity : Activity() {
         locationMarker?.position = point
         if (map.zoomLevelDouble < 15.0) map.controller.setZoom(16.0)
         map.controller.animateTo(point)
-        googleMap?.let { readyMap ->
-            val position = LatLng(point.latitude, point.longitude)
-            if (googleMapMarker == null) {
-                googleMapMarker = readyMap.addMarker(MarkerOptions().position(position).title("Your device location"))
-            } else googleMapMarker?.position = position
-            if (earthMode) readyMap.animateCamera(CameraUpdateFactory.newLatLng(position))
-        }
         map.invalidate()
     }
 
-    private fun setEarthMode(enabled: Boolean) {
-        if (enabled && !BuildConfig.MAPS_API_KEY_CONFIGURED) {
-            Toast.makeText(this, "Add MAPS_API_KEY to local.properties or the GitHub Actions secret to enable Google Earth mode.", Toast.LENGTH_LONG).show()
+    private fun openGoogleMapsSatellite() {
+        val point = currentLocation
+        if (point == null) {
+            Toast.makeText(this, "Waiting for your phone's location. Enable Location and try again.", Toast.LENGTH_LONG).show()
             return
         }
-        earthMode = enabled
-        googleMapView.visibility = if (enabled) View.VISIBLE else View.GONE
-        map.visibility = if (enabled) View.GONE else View.VISIBLE
-        mapModeButton.text = if (enabled) "MAP: EARTH / SATELLITE • TAP FOR OSM" else "MAP: OPENSTREETMAP • TAP FOR EARTH"
-        if (enabled) currentLocation?.let { point ->
-            val position = LatLng(point.latitude, point.longitude)
-            googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(position, 16f))
+        val url = "https://www.google.com/maps/@${point.latitude},${point.longitude},16z/data=!3m1!1e3"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        try {
+            startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: android.content.ActivityNotFoundException) {
+                Toast.makeText(this, "No compatible Maps app is installed.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
