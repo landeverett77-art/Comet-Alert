@@ -62,16 +62,25 @@ class RadioDisplayView(context: Context) : View(context) {
         canvas.drawText(input, w * 0.69f, h * 0.84f, paint)
 
         val bars = signalLevel
-        val baseX = w * 0.88f
-        val baseY = h * 0.83f
-        for (i in 0 until 5) {
-            val barHeight = h * (0.16f + i * 0.105f)
-            paint.color = if (bars != null && i < bars) 0xFFFFB52E.toInt() else 0xFF4A4030.toInt()
-            canvas.drawRoundRect(RectF(baseX + i * 12f, baseY - barHeight,
-                baseX + i * 12f + 7f, baseY), 2f, 2f, paint)
-        }
+        // Keep the SIGNAL label directly above its five-level meter.
+        val meterCenterX = w * 0.88f
+        paint.textAlign = Paint.Align.CENTER
         paint.textSize = h * 0.13f
         paint.color = 0xFFFFD58A.toInt()
-        canvas.drawText(if (bars == null) "SIG --" else "SIG $bars/5", w * 0.82f, h * 0.22f, paint)
+        canvas.drawText(if (bars == null) "SIGNAL --" else "SIGNAL $bars/5",
+            meterCenterX, h * 0.35f, paint)
+
+        val barWidth = 7f
+        val barGap = 4f
+        val totalWidth = barWidth * 5f + barGap * 4f
+        val startX = meterCenterX - totalWidth / 2f
+        val baseY = h * 0.82f
+        for (i in 0 until 5) {
+            val barHeight = h * (0.09f + i * 0.045f)
+            paint.color = if (bars != null && i < bars) 0xFFFFB52E.toInt() else 0xFF4A4030.toInt()
+            val left = startX + i * (barWidth + barGap)
+            canvas.drawRoundRect(RectF(left, baseY - barHeight,
+                left + barWidth, baseY), 2f, 2f, paint)
+        }
     }
 }
