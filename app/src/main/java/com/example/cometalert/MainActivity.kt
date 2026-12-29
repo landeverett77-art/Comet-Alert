@@ -162,7 +162,7 @@ class MainActivity : Activity() {
                 readyMap.uiSettings.isCompassEnabled = true
                 currentLocation?.let { point ->
                     val position = LatLng(point.latitude, point.longitude)
-                    readyMap.addMarker(MarkerOptions().position(position).title("Your device location"))
+                    googleMapMarker = readyMap.addMarker(MarkerOptions().position(position).title("Your device location"))
                     readyMap.moveCamera(CameraUpdateFactory.newLatLngZoom(position, 16f))
                 }
             }
