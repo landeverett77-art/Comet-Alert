@@ -145,7 +145,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         catch (t: Throwable) { listener?.onError(t.message ?: t.javaClass.simpleName) }
     }
 
-    private fun sendNow(command: String) {
+    @Synchronized private fun sendNow(command: String) {
         require(command.matches(Regex("[A-Z]{3}(,[A-Z0-9._-]+)*"))) { "Invalid scanner command." }
         val bytes = (command + "\r").toByteArray(StandardCharsets.US_ASCII)
         val p = serial
