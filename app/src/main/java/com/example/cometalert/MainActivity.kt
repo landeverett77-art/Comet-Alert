@@ -418,7 +418,14 @@ class MainActivity : Activity() {
             }
         }
 
-        val brandHeader = CometHeaderView(this)
+        val dashboardHeader = TextView(this).apply {
+            text = "COMET ALERT  •  FIELD MONITOR"
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 0, 16, 0)
+            setTextColor(0xFF67E8F9.toInt())
+            setBackgroundColor(0xFF030C1E.toInt())
+        }
 
         fun tile(label: String, subtitle: String, action: () -> Unit): TextView =
             TextView(this).apply {
@@ -512,7 +519,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
-            addView(brandHeader, LinearLayout.LayoutParams(-1, 96))
+            addView(dashboardHeader, LinearLayout.LayoutParams(-1, 56))
             addView(radarView, LinearLayout.LayoutParams(-1, 280))
             addView(statusView)
             addView(detailView)
@@ -1015,43 +1022,3 @@ private class RadarView(context: Context) : View(context) {
     }
 }
 
-
-/** Original comet/starfield artwork rendered natively for a crisp, scalable dashboard header. */
-private class CometHeaderView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        canvas.drawColor(Color.rgb(3, 8, 22))
-        paint.style = Paint.Style.FILL
-        for (i in 0 until 72) {
-            val x = ((i * 73) % 997) / 997f * w
-            val y = ((i * 47) % 89) / 89f * h
-            paint.color = Color.argb(90 + (i % 4) * 35, 190, 215, 245)
-            canvas.drawCircle(x, y, if (i % 9 == 0) 1.7f else 0.8f, paint)
-        }
-        val cometX = w * 0.28f
-        val cometY = h * 0.54f
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = 15f
-        paint.shader = android.graphics.LinearGradient(
-            cometX, cometY, w * 0.62f, h * 0.08f,
-            intArrayOf(Color.argb(0, 70, 230, 205), Color.argb(130, 75, 205, 255), Color.argb(0, 230, 160, 205)),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
-        canvas.drawLine(cometX, cometY, w * 0.62f, h * 0.08f, paint)
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(190, 255, 245)
-        canvas.drawCircle(cometX, cometY, 5f, paint)
-        paint.color = Color.rgb(105, 235, 255)
-        paint.textSize = 19f
-        paint.typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
-        canvas.drawText("COMET ALERT", 16f, h - 15f, paint)
-        paint.textSize = 9f
-        paint.color = Color.rgb(125, 195, 230)
-        canvas.drawText("FIELD MONITORING  •  SEARCH / RECEIVE / PROXIMITY", 150f, h - 17f, paint)
-    }
-}
