@@ -156,6 +156,7 @@ class MainActivity : Activity() {
                 stationEnabled = !stationEnabled
                 if (stationEnabled) beginMonitoringIfAllowed() else {
                     stopBleScan()
+                    stopLocationUpdates()
                     statusView.text = "STATION OFF • MONITORING STOPPED"
                 }
                 updateControls()
@@ -282,7 +283,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
-        cameraMonitor = null
         stopMonitoringResources()
         map.onPause()
         super.onPause()
@@ -376,8 +376,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun stopMonitoringResources() {
-        stopBleScan()
+    private fun stopLocationUpdates() {
         try {
             locationListener?.let { locationManager?.removeUpdates(it) }
         } catch (_: SecurityException) {
@@ -385,6 +384,11 @@ class MainActivity : Activity() {
         }
         locationListener = null
         locationManager = null
+    }
+
+    private fun stopMonitoringResources() {
+        stopBleScan()
+        stopLocationUpdates()
         toneGenerator?.release()
         toneGenerator = null
     }
@@ -457,11 +461,13 @@ class MainActivity : Activity() {
     }
 
     private fun startCameraMonitor() {
-        if (cameraMonitor != null) return
-        monitorView.text = "FSET PAGE • CHECKING https://fset.inc"
-        cameraMonitor = CameraMonitor { targetName, reason ->
-            triggerProximityAlert("Camera Alert: " + targetName + " is " + reason)
-        }.also { it.start(intervalMs = 60_000L) }
+        if (cameraMonitor == null) {
+            monitorView.text = "FSET PAGE • MONITORING https://fset.inc"
+            cameraMonitor = CameraMonitor { targetName, reason ->
+                triggerProximityAlert("Camera Alert: " + targetName + " is " + reason)
+            }
+        }
+        cameraMonitor?.start(intervalMs = 60_000L)
     }
 
     private fun triggerProximityAlert(message: String) {
