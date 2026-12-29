@@ -13,6 +13,45 @@ power-amplifier and bias-tee commands are rejected and structured security
 events include client ID, peer IP, UTC timestamp, path and bounded rejected
 payload. Rejected commands never reach the backend interface.
 
+
+## Self-signed LAN TLS certificate (development / bench use)
+
+Create a private key and certificate on the gateway host. The certificate SAN
+must match the exact DNS name or IP address Android uses to connect; the
+example below makes the LAN IP explicit rather than assuming a fixed address.
+
+```bash
+sudo install -d -m 0750 -o root -g comet-sdr /etc/comet-alert
+sudo sh -c 'umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 365 \
+  -keyout /etc/comet-alert/gateway.key \
+  -out /etc/comet-alert/gateway.crt \
+  -subj "/CN=$(hostname).local" \
+  -addext "subjectAltName=DNS:$(hostname).local,IP:192.168.1.100"'
+sudo chown root:comet-sdr /etc/comet-alert/gateway.key /etc/comet-alert/gateway.crt
+sudo chmod 0640 /etc/comet-alert/gateway.key
+sudo chmod 0644 /etc/comet-alert/gateway.crt
+```
+
+Replace `192.168.1.100` with the gateway's reserved LAN address before
+creating the certificate. If clients connect through another DNS name, add
+that name to `subjectAltName` as another `DNS:` entry. Do not rely on the
+Common Name alone; modern TLS hostname verification uses SAN. Keep the private
+key readable only by the gateway service account and never commit either file.
+
+Configure the service with:
+
+```bash
+export COMET_SDR_TLS_CERT=/etc/comet-alert/gateway.crt
+export COMET_SDR_TLS_KEY=/etc/comet-alert/gateway.key
+```
+
+A self-signed certificate is not automatically trusted by Android. Install or
+provision trust for the certificate through the device's approved trust
+workflow, or use a private CA / managed certificate deployment. Do not disable
+TLS hostname or certificate verification in the Android client. This
+self-signed leaf certificate is intended for controlled bench/LAN deployments;
+rotate it before expiry.
+
 ## API
 - `GET /v1/capabilities`: authenticated live driver enumeration.
 - `POST /v1/session`: authenticated RX lease; JSON `deviceId`, optional
