@@ -294,12 +294,14 @@ class SdsScannerController(private val context: Context) : Closeable {
                 if (socket != null && detected != SdsModel.SDS200) { fail(IllegalStateException("Native UDP control is supported only by SDS200.")); return }
                 if (detected == SdsModel.UNKNOWN) { listener?.onError("Unsupported scanner model: " + reported); return }
                 capabilities = SdsModelCapabilities.forModel(detected)
-                listOf("VER", "VOL", "SQL", "STS").forEach(::sendNow)
-                when (detected) {
-                    SdsModel.SDS100 -> sendNow("GSI")
-                    SdsModel.SDS150 -> sendNow("GCS")
-                    SdsModel.SDS200 -> Unit // SDS200 has no handheld battery telemetry.
-                    SdsModel.UNKNOWN -> Unit
+                if (!waterfallBusExclusive) {
+                    listOf("VER", "VOL", "SQL", "STS").forEach(::sendNow)
+                    when (detected) {
+                        SdsModel.SDS100 -> sendNow("GSI")
+                        SdsModel.SDS150 -> sendNow("GCS")
+                        SdsModel.SDS200 -> Unit // SDS200 has no handheld battery telemetry.
+                        SdsModel.UNKNOWN -> Unit
+                    }
                 }
                 state.copy(model = detected.name, batteryTelemetry = null)
             }
