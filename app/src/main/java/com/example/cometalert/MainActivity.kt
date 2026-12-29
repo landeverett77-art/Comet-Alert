@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         nearLight = makeSignalLight("NEAR", false, 0xFFF59E0B.toInt())
         alertLight = makeSignalLight("ALERT", false, 0xFFEF4444.toInt())
         bandView = TextView(this).apply {
-            text = "MONITOR CATEGORY: RF • read-only"
+            text = "DISPLAY CATEGORY: RF • BLE scan is independent of RF band selection"
             textSize = 12f
             setTextColor(0xFF93C5FD.toInt())
             setPadding(12, 8, 12, 8)
@@ -367,7 +367,7 @@ class MainActivity : Activity() {
                 setPadding(6, 4, 6, 4)
                 setOnClickListener {
                     selectedBand = band
-                    bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
+                    bandView.text = "DISPLAY CATEGORY: " + selectedBand + " • BLE scan remains active across categories"
                     val range = bandRangeHz()
                     if (range != null) {
                         tunedFrequencyHz = when (band) {
@@ -686,7 +686,7 @@ class MainActivity : Activity() {
                 scanCallback
             )
             scanActive = true
-            statusView.text = "SCANNING • " + selectedBand + " CATEGORY"
+            statusView.text = "BLE SCANNING • RF BAND SELECTION DOES NOT FILTER BLE"
         } catch (_: SecurityException) {
             statusView.text = "BLUETOOTH PERMISSION REQUIRED"
         } catch (_: IllegalStateException) {
@@ -795,7 +795,7 @@ class MainActivity : Activity() {
         setSignalLight(scanLight, "SCAN", scanActive, 0xFF22C55E.toInt())
         setSignalLight(nearLight, "NEAR", selected != null && selected.meters < 50.0, 0xFFF59E0B.toInt())
         setSignalLight(alertLight, "ALERT", selected != null && selected.meters < alertRangeMeters.toDouble(), 0xFFEF4444.toInt())
-        bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only • no RF tuning"
+        bandView.text = "DISPLAY CATEGORY: " + selectedBand + " • BLE proximity only • no RF tuning"
         updateControls()
     }
 
