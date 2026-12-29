@@ -22,12 +22,12 @@ interface WaterfallCommands {
 }
 
 /** GST mode is verified before PWF/GWF; consumers receive frames through SharedFlow. */
-class SdsWaterfallPipeline(private val capabilities:SdsModelCapabilities,private val commands:WaterfallCommands,private val scope:CoroutineScope) {
+class SdsWaterfallPipeline(private val capabilities:SdsModelCapabilities,private val firmware:String?,private val commands:WaterfallCommands,private val scope:CoroutineScope) {
     private val output=MutableSharedFlow<WaterfallFrame>(extraBufferCapacity=4)
     val frames:SharedFlow<WaterfallFrame> = output.asSharedFlow()
     private var job:Job?=null
     fun start(intervalMs:Long=250L) {
-        capabilities.require(SdsCapability.WATERFALL)
+        capabilities.requireWaterfall(firmware)
         require(intervalMs in 100L..5000L)
         check(job==null){"Waterfall already active."}
         job=scope.launch(Dispatchers.IO) {
