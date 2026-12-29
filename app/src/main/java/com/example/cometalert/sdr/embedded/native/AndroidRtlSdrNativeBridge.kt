@@ -1,7 +1,6 @@
 package com.example.cometalert.sdr.embedded.native
 
 import android.content.Context
-import android.hardware.usb.UsbDevice
 import com.example.cometalert.sdr.embedded.usb.UsbSdrBridge
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,6 +43,7 @@ class AndroidRtlSdrNativeBridge(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     fun configureRx(frequencyHz: Long, sampleRateHz: Int, tunerGainTenthsDb: Int) {
         checkOpen()
         require(frequencyHz in 1L..0xFFFF_FFFFL)
@@ -52,6 +52,7 @@ class AndroidRtlSdrNativeBridge(context: Context) : AutoCloseable {
     }
 
     /** Reads interleaved unsigned 8-bit I/Q into a direct buffer; returns bytes read. */
+    @Synchronized
     fun readCu8Samples(buffer: ByteBuffer): Int {
         checkOpen()
         require(buffer.isDirect) { "IQ buffer must be direct" }
@@ -71,6 +72,7 @@ class AndroidRtlSdrNativeBridge(context: Context) : AutoCloseable {
         check(!closed.get() && nativeHandle != 0L) { "RTL-SDR receiver is not open" }
     }
 
+    @Synchronized
     override fun close() {
         if (closed.compareAndSet(false, true)) {
             val handle = nativeHandle
