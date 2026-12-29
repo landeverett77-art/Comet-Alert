@@ -104,7 +104,12 @@ class SdsScannerController(private val context: Context) : Closeable {
         } catch (t: Throwable) { fail(t) }
     }
 
-    fun refresh() = enqueue { listOf("MDL", "VER", "VOL", "SQL", "STS", "GSI", "PSI").forEach(::sendNow) }
+    fun refresh() = enqueue { listOf("MDL", "VER", "VOL", "SQL", "STS", "GSI").forEach(::sendNow) }
+    fun startLiveTelemetry(intervalMs: Int = 500) {
+        require(intervalMs in 100..60_000) { "PSI interval must be between 100 and 60000 ms." }
+        enqueue { sendNow("PSI,$intervalMs") }
+    }
+    fun stopLiveTelemetry() = enqueue { sendNow("PSI,0") }
     fun setVolume(value: Int) {
         val range = capabilities.volumeRange ?: error("Identify scanner model with MDL before setting volume.")
         require(value in range) { "Volume is outside the supported range $range for ${capabilities.model}." }
