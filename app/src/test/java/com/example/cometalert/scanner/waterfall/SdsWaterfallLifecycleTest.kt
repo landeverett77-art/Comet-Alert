@@ -15,12 +15,13 @@ class SdsWaterfallLifecycleTest {
         val calls = mutableListOf<String>()
         var active = false
         var confirmActive = true
+        var failFrame = false
         override suspend fun suspendStatusPolling() { calls += "pause" }
         override suspend fun enterWaterfallMode() { calls += "enter"; active = true }
         override suspend fun getStatus() = WaterfallStatus(active && confirmActive, "waterfall", "155000000", "154000000", "156000000")
         override suspend fun configure(configuration: WaterfallConfiguration) { calls += "configure:" + configuration.centerFrequencyHz }
         override suspend fun startPublication() { calls += "publish:on" }
-        override suspend fun getFrame(): IntArray? { delay(5); return IntArray(240) }
+        override suspend fun getFrame(): IntArray? { delay(5); if (failFrame) error("simulated transport disconnect"); return IntArray(240) }
         override suspend fun stopPublication() { calls += "publish:off" }
         override suspend fun exitWaterfallMode() { calls += "exit"; active = false }
         override suspend fun restoreScanPolling() { calls += "resume" }
@@ -69,4 +70,20 @@ class SdsWaterfallLifecycleTest {
         assertTrue(commands.calls.contains("verify-scan"))
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
+    @Test fun transportDisconnectRunsExitAndRestoresPolling() = runBlocking {
+        val commands = FakeCommands()
+        commands.failFrame = true
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = pipeline(commands, scope)
+        session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 20))
+        repeat(20) {
+            if (session.state == WaterfallLifecycleState.INACTIVE) return@repeat
+            delay(10)
+        }
+        assertEquals(WaterfallLifecycleState.INACTIVE, session.state)
+        assertTrue(commands.calls.contains("exit"))
+        assertTrue(commands.calls.contains("resume"))
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
 }
