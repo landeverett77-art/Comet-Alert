@@ -34,14 +34,14 @@ interface SoapyCLibrary : Library {
     fun SoapySDRDevice_unmake(device: Pointer): Int
     fun SoapySDRDevice_lastError(): Pointer?
     fun SoapySDR_free(ptr: Pointer)
-    fun SoapySDRStrings_clear(elems: PointerByReference, length: Int)
+    fun SoapySDRStrings_clear(elems: Pointer, length: Long)
     fun SoapySDRKwargs_clear(args: SoapySDRKwargs)
 
     fun SoapySDRDevice_getDriverKey(device: Pointer): Pointer?
     fun SoapySDRDevice_getHardwareKey(device: Pointer): Pointer?
     fun SoapySDRDevice_getHardwareInfo(device: Pointer): SoapySDRKwargs.ByValue
 
-    fun SoapySDRDevice_listAntennas(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
+    fun SoapySDRDevice_listAntennas(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
     fun SoapySDRDevice_getFrequencyRange(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
     fun SoapySDRDevice_listSampleRates(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
     fun SoapySDRDevice_getSampleRateRange(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
@@ -50,7 +50,7 @@ interface SoapyCLibrary : Library {
     fun SoapySDRDevice_getGainElementRange(device: Pointer, direction: Int, channel: Int, name: String): SoapySDRRange.ByValue
     fun SoapySDRDevice_getStreamFormats(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
 
-    fun SoapySDRDevice_setFrequency(device: Pointer, direction: Int, channel: Int, frequency: Double, args: SoapySDRKwargs.ByValue): Int
+    fun SoapySDRDevice_setFrequency(device: Pointer, direction: Int, channel: Int, frequency: Double, args: SoapySDRKwargs): Int
     fun SoapySDRDevice_getFrequency(device: Pointer, direction: Int, channel: Int): Double
     fun SoapySDRDevice_setSampleRate(device: Pointer, direction: Int, channel: Int, rate: Double): Int
     fun SoapySDRDevice_getSampleRate(device: Pointer, direction: Int, channel: Int): Double
