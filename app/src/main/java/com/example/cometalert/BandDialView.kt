@@ -38,7 +38,7 @@ class BandDialView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f + 8f
-        val radius = min(width * 0.34f, height * 0.39f).coerceAtLeast(48f)
+        val radius = min(width * 0.30f, height * 0.30f).coerceAtLeast(34f)
         canvas.drawColor(0xFF081A30.toInt())
         paint.style = Paint.Style.FILL
         paint.color = 0xFF102A4C.toInt()
