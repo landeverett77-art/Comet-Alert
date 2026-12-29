@@ -368,11 +368,11 @@ class MainActivity : Activity() {
             val faceRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(bandDial, LinearLayout.LayoutParams(88, 132))
-                addView(radioDisplay, LinearLayout.LayoutParams(0, 122, 1f))
-                addView(frequencyDial, LinearLayout.LayoutParams(64, 100))
+                addView(bandDial, LinearLayout.LayoutParams(132, 176))
+                addView(radioDisplay, LinearLayout.LayoutParams(0, 154, 1f))
+                addView(frequencyDial, LinearLayout.LayoutParams(116, 148))
             }
-            addView(faceRow, LinearLayout.LayoutParams(-1, 136))
+            addView(faceRow, LinearLayout.LayoutParams(-1, 184))
             addView(modulationRow)
             addView(squelchSlider)
             addView(gainSlider)
