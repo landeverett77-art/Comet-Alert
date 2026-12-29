@@ -62,3 +62,8 @@ Reference: https://github.com/stevenboyd78/sdsctl/blob/main/docs/daemon-waterfal
 Uniden's SDS Series Remote Command Specification V2.00 is dated 2025-07-07 and covers SDS100, SDS200, and SDS150. V2.00 is the remote-command specification revision; the separate VER response returns the scanner firmware string. Do not interpret the specification revision as a scanner firmware minimum. The specification lists JPM WF_MODE as reserved, so it does not establish a supported remote mode-enter/mode-exit sequence. Its GST section defines WF_MODE values 0 (normal), 1 (Waterfall), and 2 (menu/direct entry), and the PWF/GWF sections define type-1 displayed FFT as 240 values. The specification does not define calibrated dBm/RSSI scale.
 
 Official Uniden V2.00 PDF: https://info.uniden.com/twiki/pub/UnidenMan4/SDS100FirmwareUpdate/SDS_Series_RemoteCommand_Specification_V2_00.pdf
+## USB vendor-ID correction
+
+Do not add VID 0x091E to a Uniden attach filter: USB ID references identify 0x091E as Garmin International. Uniden Corporation is listed under VID 0x1965, but the exact SDS100/SDS150/SDS200 product IDs, interface class/subclass/protocol, endpoint layout, and Android CDC-ACM behavior still require captures from the actual scanner units. The current code therefore relies on serial-driver discovery and runtime permission rather than a guessed device filter.
+
+References: https://usb-ids.gowdy.us/read/UD/091e and https://www.usb-ids.gowdy.us/read/VID/1965
