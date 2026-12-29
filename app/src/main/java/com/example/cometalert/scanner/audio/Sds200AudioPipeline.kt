@@ -20,18 +20,18 @@ class Sds200AudioPipeline(private val capabilities:SdsModelCapabilities) {
         capabilities.require(SdsCapability.NETWORK_AUDIO)
         require(packet.size>=13){"RTP packet too short."}
         val first=packet[0].toInt() and 255;val second=packet[1].toInt() and 255
-        require(first ushr 6==2){"Unsupported RTP version."}
-        require(second and 127==0){"Expected PCMU payload type 0."}
+        require((first ushr 6)==2){"Unsupported RTP version."}
+        require((second and 127)==0){"Expected PCMU payload type 0."}
         var offset=12+(first and 15)*4
         require(packet.size>=offset){"Truncated CSRC list."}
-        if(first and 16!=0) {
+        if((first and 16)!=0) {
             require(packet.size>=offset+4){"Truncated RTP extension."}
             val words=((packet[offset+2].toInt() and 255) shl 8) or (packet[offset+3].toInt() and 255)
             offset+=4+words*4
         }
         require(packet.size>=offset){"Truncated RTP extension body."}
         var end=packet.size
-        if(first and 32!=0){val pad=packet.last().toInt() and 255;require(pad in 1..(end-offset));end-=pad}
+        if((first and 32)!=0){val pad=packet.last().toInt() and 255;require(pad in 1..(end-offset));end-=pad}
         require(end>offset){"Empty RTP audio payload."}
         val seq=((packet[2].toInt() and 255) shl 8) or (packet[3].toInt() and 255)
         val timestamp=packet.sliceArray(4..7).fold(0L){a,b->(a shl 8) or (b.toLong() and 255)}
