@@ -15,6 +15,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -52,6 +54,8 @@ class MainActivity : Activity() {
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
+    private var toneGenerator: ToneGenerator? = null
+    private var notificationPermissionRequested = false
     private var locationMarker: Marker? = null
     private var cameraMonitor: CameraMonitor? = null
     private var pinnedAddress: String? = null
@@ -108,9 +112,10 @@ class MainActivity : Activity() {
         Configuration.getInstance().userAgentValue = packageName
         createNotificationChannel()
         buildDashboard()
-        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
-        else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
-        requestNotificationPermissionIfNeeded()
+        if (hasRequiredPermissions()) {
+            beginMonitoringIfAllowed()
+            requestNotificationPermissionIfNeeded()
+        } else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
     }
 
     private fun buildDashboard() {
@@ -133,7 +138,7 @@ class MainActivity : Activity() {
             setPadding(16, 8, 16, 8)
         }
         monitorView = TextView(this).apply {
-            text = "FSET PAGE • WEBSITE MONITOR STARTING"
+            text = "FSET PAGE • WEBSITE MONITOR ACTIVE (60s)"
             textSize = 12f
             setTextColor(0xFF93C5FD.toInt())
             setPadding(12, 8, 12, 8)
@@ -240,9 +245,13 @@ class MainActivity : Activity() {
         }
 
     private fun requestNotificationPermissionIfNeeded() {
+        if (notificationPermissionRequested) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        ) {
+            notificationPermissionRequested = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -250,7 +259,10 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_PERMISSIONS) {
-            if (hasRequiredPermissions()) beginMonitoringIfAllowed() else {
+            if (hasRequiredPermissions()) {
+                beginMonitoringIfAllowed()
+                requestNotificationPermissionIfNeeded()
+            } else {
                 statusView.text = "PERMISSIONS REQUIRED"
                 detailView.text = "Allow precise location and Bluetooth scan/connect for full monitoring."
             }
@@ -372,6 +384,8 @@ class MainActivity : Activity() {
         }
         locationListener = null
         locationManager = null
+        toneGenerator?.release()
+        toneGenerator = null
     }
 
     private fun updateLocationMarker() {
@@ -396,6 +410,7 @@ class MainActivity : Activity() {
     private fun refreshDashboard() {
         val now = System.currentTimeMillis()
         targets.entries.removeAll { now - it.value.seenAt > TARGET_TIMEOUT_MS }
+        if (pinnedAddress != null && !targets.containsKey(pinnedAddress)) pinnedAddress = null
         val chosen = pinnedAddress?.let { key -> targets[key]?.let { key to it } }
             ?: closestTarget()?.let { it.key to it.value }
 
@@ -457,6 +472,7 @@ class MainActivity : Activity() {
     private fun alertNewTarget(name: String, distance: Double) {
         if (isFinishing || isDestroyed) return
         vibrate()
+        beep()
         postNotification("Comet Alert • BLE signal detected", name + " • estimated range " + distance.toInt() + " m")
     }
 
@@ -476,6 +492,15 @@ class MainActivity : Activity() {
             } catch (_: SecurityException) {
                 // In-app alert remains available if notifications are disabled.
             }
+        }
+    }
+
+    private fun beep() {
+        try {
+            if (toneGenerator == null) toneGenerator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70)
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        } catch (_: RuntimeException) {
+            // Audio feedback is optional.
         }
     }
 
