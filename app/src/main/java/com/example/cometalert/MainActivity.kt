@@ -247,15 +247,13 @@ class MainActivity : Activity() {
             else -> null
         }
         fun refreshTuningReadout() {
-            val displayFrequency = if (selectedBand == "PoE") {
-                selectedBand
-            } else String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0)
+            val displayFrequency = String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0)
             radioDisplay.setReadout(
                 displayFrequency, selectedModulation, selectedBand, "", null, selectedChannelLabel
             )
         }
         lateinit var frequencyDial: FrequencyDialView
-        frequencyDial = FrequencyDialView(this, 2272) { progress ->
+        frequencyDial = FrequencyDialView(this, 2273) { progress ->
             val range = bandRangeHz() ?: return@FrequencyDialView
             val span = range.second - range.first
             val stepHz = when (selectedBand) {
@@ -450,8 +448,11 @@ class MainActivity : Activity() {
                     detailView.text = if (found.isEmpty()) "SEARCH • No BLE advertisements detected yet."
                     else found.take(12).joinToString("\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
                 },
-                tile("SCANNER", "Pause / resume") { pauseButton.performClick() },
-                tile("MAP", "Street / Earth") { mapModeButton.performClick() }
+                tile("BLE SCAN", "Pause / resume") { pauseButton.performClick() },
+                tile("MAP", "Street / Earth") { mapModeButton.performClick() },
+                tile("SDS200", "Receiver controls") {
+                    startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
+                }
             ),
             listOf(
                 tile("CAPTURE", "Status snapshot") {
