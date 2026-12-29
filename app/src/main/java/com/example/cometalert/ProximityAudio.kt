@@ -18,7 +18,7 @@ internal class ProximityAudio(
 
     @Synchronized
     fun start() {
-        if (running) return
+        if (worker != null) return
         running = true
         worker = Thread({ playLoop() }, "comet-proximity-audio").apply {
             isDaemon = true
@@ -90,6 +90,5 @@ internal class ProximityAudio(
     fun stop() {
         running = false
         worker?.interrupt()
-        worker = null
     }
 }
