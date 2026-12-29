@@ -22,6 +22,8 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +36,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var stationButton: Button
     private lateinit var pauseButton: Button
     private lateinit var holdButton: Button
+    private lateinit var audioOutputStatusView: TextView
 
     private var currentLocation: LatLng? = null
     private var googleMap: GoogleMap? = null
@@ -75,6 +79,23 @@ class MainActivity : Activity() {
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
     private var toneGenerator: ToneGenerator? = null
+    private var audioDeviceMonitoringEnabled = true
+    private var audioDeviceCallbackRegistered = false
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            val names = addedDevices.joinToString { it.productName?.toString()?.takeIf(String::isNotBlank) ?: "Audio output" }
+            runOnUiThread {
+                audioOutputStatusView.text = "AUDIO OUTPUT CHANGE • AVAILABLE: " + names
+            }
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            val names = removedDevices.joinToString { it.productName?.toString()?.takeIf(String::isNotBlank) ?: "Audio output" }
+            runOnUiThread {
+                audioOutputStatusView.text = "AUDIO OUTPUT CHANGE • DISCONNECTED: " + names
+            }
+        }
+    }
     private var proximityAudio: ProximityAudio? = null
     private var notificationPermissionRequested = false
     private var locationMarker: Marker? = null
@@ -359,6 +380,29 @@ class MainActivity : Activity() {
             })
         }
 
+        audioOutputStatusView = TextView(this).apply {
+            text = "AUDIO OUTPUT MONITOR • ENABLED • ANDROID DEFAULT ROUTING"
+            textSize = 11f
+            setTextColor(0xFF93C5FD.toInt())
+            setPadding(12, 6, 12, 6)
+        }
+        val audioOutputSwitch = Switch(this).apply {
+            text = "AUDIO OUTPUT DEVICE CALLBACK"
+            isChecked = audioDeviceMonitoringEnabled
+            setTextColor(0xFFB9E8FF.toInt())
+            setPadding(12, 8, 12, 8)
+            setOnCheckedChangeListener { _, enabled ->
+                audioDeviceMonitoringEnabled = enabled
+                if (enabled && activityVisible) registerAudioDeviceMonitoring()
+                else unregisterAudioDeviceMonitoring()
+                audioOutputStatusView.text = if (enabled) {
+                    "AUDIO OUTPUT MONITOR • ENABLED • ANDROID DEFAULT ROUTING"
+                } else {
+                    "AUDIO OUTPUT MONITOR • DISABLED • DEFAULT ROUTING UNCHANGED"
+                }
+            }
+        }
+
         val bandButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -528,6 +572,8 @@ class MainActivity : Activity() {
             addView(detailView)
             addView(monitorView)
             addView(linkView)
+            addView(audioOutputSwitch)
+            addView(audioOutputStatusView)
             addView(rangeLabel)
             addView(rangeKnob)
             addView(lightRow)
@@ -602,6 +648,7 @@ class MainActivity : Activity() {
         super.onResume()
         map.onResume()
         activityVisible = true
+        if (audioDeviceMonitoringEnabled) registerAudioDeviceMonitoring()
         if (stationEnabled) startCameraMonitor()
         if (stationEnabled && hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
@@ -611,6 +658,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
+        unregisterAudioDeviceMonitoring()
         ui.removeCallbacks(refreshRunnable)
         stopMonitoringResources()
         map.onPause()
@@ -626,9 +674,32 @@ class MainActivity : Activity() {
         map.onDestroy()
         cameraMonitor?.stop()
         cameraMonitor = null
+        unregisterAudioDeviceMonitoring()
         stopMonitoringResources()
         ui.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    private fun registerAudioDeviceMonitoring() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || audioDeviceCallbackRegistered) return
+        try {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, ui)
+            audioDeviceCallbackRegistered = true
+            audioOutputStatusView.text = "AUDIO OUTPUT MONITOR • ACTIVE • ANDROID DEFAULT ROUTING"
+        } catch (_: RuntimeException) {
+            audioOutputStatusView.text = "AUDIO OUTPUT MONITOR • UNAVAILABLE ON THIS DEVICE"
+        }
+    }
+
+    private fun unregisterAudioDeviceMonitoring() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !audioDeviceCallbackRegistered) return
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: RuntimeException) {
+            // Callback cleanup must not interrupt BLE or location monitoring.
+        } finally {
+            audioDeviceCallbackRegistered = false
+        }
     }
 
     @SuppressLint("MissingPermission")
