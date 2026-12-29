@@ -278,6 +278,91 @@ class MainActivity : Activity() {
             }
         }
 
+        val brandHeader = TextView(this).apply {
+            text = "✦  COMET ALERT  •  SEARCH RADAR"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            setTextColor(0xFF67E8F9.toInt())
+            setPadding(12, 16, 12, 12)
+            setBackgroundColor(0xFF020817.toInt())
+        }
+
+        fun tile(label: String, subtitle: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label + "\\n" + subtitle
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFE0F2FE.toInt())
+                setPadding(6, 12, 6, 12)
+                setBackgroundColor(0xFF102A4C.toInt())
+                setOnClickListener { action() }
+            }
+
+        val launcher = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val launcherRows = listOf(
+            listOf(
+                tile("RECEIVE", "BLE listen") {
+                    if (scanningPaused) { scanningPaused = false; beginMonitoringIfAllowed() }
+                    statusView.text = if (scanActive) "RECEIVE • SCANNING" else "RECEIVE • WAITING FOR PERMISSIONS"
+                    updateControls()
+                },
+                tile("SEARCH", "Nearby devices") {
+                    val found = targets.values.sortedBy { it.meters }
+                    detailView.text = if (found.isEmpty()) "SEARCH • No BLE advertisements detected yet."
+                    else found.take(12).joinToString("\\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
+                },
+                tile("SCANNER", "Pause / resume") { pauseButton.performClick() },
+                tile("MAP", "Street / Earth") { mapModeButton.performClick() }
+            ),
+            listOf(
+                tile("CAPTURE", "Status snapshot") {
+                    val closest = closestTarget()?.value
+                    detailView.text = "CAPTURED STATUS • " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()) +
+                        "\\nStation: " + if (stationEnabled) "ON" else "OFF" +
+                        "\\nBLE: " + if (scanActive) "SCANNING" else "STOPPED" +
+                        "\\nTargets: " + targets.size +
+                        "\\nClosest: " + (closest?.let { it.name + " ~" + it.meters.toInt() + " m" } ?: "none")
+                },
+                tile("UTILITIES", "Permissions") {
+                    val checks = listOf(
+                        "Fine location" to Manifest.permission.ACCESS_FINE_LOCATION,
+                        "Coarse location" to Manifest.permission.ACCESS_COARSE_LOCATION,
+                        "Bluetooth scan" to Manifest.permission.BLUETOOTH_SCAN,
+                        "Bluetooth connect" to Manifest.permission.BLUETOOTH_CONNECT,
+                        "Notifications" to Manifest.permission.POST_NOTIFICATIONS
+                    )
+                    detailView.text = checks.joinToString("\\n") { (label, permission) ->
+                        val available = Build.VERSION.SDK_INT < 31 && permission.startsWith("android.permission.BLUETOOTH") ||
+                            Build.VERSION.SDK_INT < 33 && permission == Manifest.permission.POST_NOTIFICATIONS ||
+                            ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
+                        label + ": " + if (available) "GRANTED / NOT REQUIRED" else "NOT GRANTED"
+                    }
+                    if (!hasRequiredPermissions()) requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
+                    else requestNotificationPermissionIfNeeded()
+                },
+                tile("SETTINGS", "Map mode") { mapModeButton.performClick() },
+                tile("DEBUG", "Scanner stats") {
+                    detailView.text = "DIAGNOSTICS\\nBLE active: " + scanActive +
+                        "\\nStation enabled: " + stationEnabled +
+                        "\\nPaused: " + scanningPaused +
+                        "\\nTracked advertisements: " + targets.size +
+                        "\\nSelected category: " + selectedBand +
+                        "\\nBearing: unavailable from BLE RSSI"
+                }
+            )
+        )
+        launcherRows.forEach { rowItems ->
+            launcher.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                rowItems.forEach { item ->
+                    addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        setMargins(4, 4, 4, 4)
+                    })
+                }
+            })
+        }
+
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
@@ -287,7 +372,8 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
-            addView(radarView, LinearLayout.LayoutParams(-1, 150))
+            addView(brandHeader)
+            addView(radarView, LinearLayout.LayoutParams(-1, 280))
             addView(statusView)
             addView(detailView)
             addView(monitorView)
@@ -298,6 +384,7 @@ class MainActivity : Activity() {
             addView(mapModeButton)
             addView(bandView)
             addView(bandButtons)
+            addView(launcher)
             addView(controls)
         }
         val root = LinearLayout(this).apply {
@@ -673,7 +760,7 @@ class MainActivity : Activity() {
 }
 
 
-/** Visual range sweep only; BLE advertisements do not provide a bearing. */
+/** Animated search display. BLE RSSI provides range estimates, never a true bearing. */
 private class RadarView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var sweepAngle = 0f
@@ -683,60 +770,109 @@ private class RadarView(context: Context) : View(context) {
     fun update(distanceMeters: Double?, thresholdMeters: Double) {
         rangeMeters = distanceMeters
         alertRange = thresholdMeters
-        sweepAngle = (sweepAngle + 24f) % 360f
+        sweepAngle = (sweepAngle + 7f) % 360f
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val radius = (minOf(width, height) * 0.40f).coerceAtLeast(20f)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawColor(Color.rgb(2, 12, 30))
+        val cx = w * 0.5f
+        val cy = h * 0.53f
+        val radius = minOf(w * 0.34f, h * 0.39f).coerceAtLeast(30f)
         val bounds = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(5, 35, 68)
+        canvas.drawCircle(cx, cy, radius, paint)
+
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f
-        paint.color = Color.rgb(34, 197, 94)
+        paint.strokeWidth = 1.2f
+        paint.color = Color.argb(100, 36, 160, 220)
         for (fraction in listOf(0.25f, 0.5f, 0.75f, 1f)) {
             canvas.drawCircle(cx, cy, radius * fraction, paint)
         }
-        canvas.drawLine(cx - radius, cy, cx + radius, cy, paint)
-        canvas.drawLine(cx, cy - radius, cx, cy + radius, paint)
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians((degree - 90).toDouble())
+            val inner = if (degree % 45 == 0) radius * 1.02f else radius * 1.07f
+            val outer = radius * if (degree % 45 == 0) 1.13f else 1.10f
+            paint.strokeWidth = if (degree % 45 == 0) 2.2f else 1f
+            paint.color = if (degree % 45 == 0) Color.rgb(35, 145, 230) else Color.rgb(22, 82, 125)
+            canvas.drawLine(
+                cx + kotlin.math.cos(a).toFloat() * inner,
+                cy + kotlin.math.sin(a).toFloat() * inner,
+                cx + kotlin.math.cos(a).toFloat() * outer,
+                cy + kotlin.math.sin(a).toFloat() * outer,
+                paint
+            )
+        }
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians((degree - 90).toDouble())
+            val tx = cx + kotlin.math.cos(a).toFloat() * radius * 1.23f
+            val ty = cy + kotlin.math.sin(a).toFloat() * radius * 1.23f
+            paint.style = Paint.Style.FILL
+            paint.textSize = if (degree % 45 == 0) 10f else 8f
+            paint.textAlign = Paint.Align.CENTER
+            paint.color = Color.rgb(65, 160, 215)
+            if (degree % 45 == 0) canvas.drawText(degree.toString(), tx, ty + 3f, paint)
+        }
 
-        val beam = Path().apply {
+        paint.strokeWidth = 0.8f
+        paint.color = Color.argb(65, 80, 170, 220)
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians(degree.toDouble())
+            canvas.drawLine(cx, cy,
+                cx + kotlin.math.cos(a).toFloat() * radius,
+                cy + kotlin.math.sin(a).toFloat() * radius, paint)
+        }
+
+        val sweep = Path().apply {
             moveTo(cx, cy)
-            arcTo(bounds, sweepAngle - 18f, 36f)
+            arcTo(bounds, sweepAngle - 32f, 32f)
             close()
         }
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(55, 34, 197, 94)
-        canvas.drawPath(beam, paint)
-
-        val radians = Math.toRadians(sweepAngle.toDouble())
-        paint.color = Color.rgb(74, 222, 128)
-        paint.strokeWidth = 3f
-        canvas.drawLine(
-            cx, cy,
-            cx + kotlin.math.cos(radians).toFloat() * radius,
-            cy + kotlin.math.sin(radians).toFloat() * radius,
-            paint
-        )
-        paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
-        canvas.drawCircle(cx, cy, 5f, paint)
+        paint.color = Color.argb(90, 0, 210, 255)
+        canvas.drawPath(sweep, paint)
+        val a = Math.toRadians((sweepAngle - 90f).toDouble())
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3.5f
+        paint.color = Color.rgb(55, 225, 255)
+        canvas.drawLine(cx, cy,
+            cx + kotlin.math.cos(a).toFloat() * radius,
+            cy + kotlin.math.sin(a).toFloat() * radius, paint)
 
         val target = rangeMeters
-        paint.color = when {
-            target == null -> Color.rgb(100, 116, 139)
-            target < alertRange -> Color.rgb(239, 68, 68)
-            target < 50.0 -> Color.rgb(245, 158, 11)
-            else -> Color.rgb(34, 197, 94)
+        if (target != null) {
+            val ringPosition = (target / 250.0).coerceIn(0.08, 1.0).toFloat()
+            val dotAngle = Math.toRadians(38.0)
+            paint.style = Paint.Style.FILL
+            paint.color = when {
+                target < alertRange -> Color.rgb(255, 75, 85)
+                target < 50.0 -> Color.rgb(255, 190, 65)
+                else -> Color.rgb(90, 225, 255)
+            }
+            canvas.drawCircle(
+                cx + kotlin.math.cos(dotAngle).toFloat() * radius * ringPosition,
+                cy + kotlin.math.sin(dotAngle).toFloat() * radius * ringPosition,
+                6f, paint
+            )
         }
-        canvas.drawCircle(width - 20f, height - 18f, 7f, paint)
 
-        paint.color = Color.rgb(148, 163, 184)
-        paint.textSize = 11f
         paint.style = Paint.Style.FILL
-        canvas.drawText("PROXIMITY SWEEP • RANGE ONLY", 12f, height - 8f, paint)
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = 10f
+        paint.color = Color.rgb(90, 190, 235)
+        canvas.drawText("SEARCH RADAR • 360°", 12f, 18f, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(target?.let { "RSSI RANGE ~${it.toInt()} m" } ?: "SCANNING • RX", w - 12f, 18f, paint)
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 9f
+        paint.color = Color.rgb(115, 180, 215)
+        canvas.drawText("SIGNAL RANGE ONLY • BEARING UNAVAILABLE", cx, h - 8f, paint)
+        paint.color = Color.rgb(100, 240, 255)
+        canvas.drawCircle(cx, cy, 4.5f, paint)
     }
 }
