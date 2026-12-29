@@ -10,6 +10,11 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
+import com.example.cometalert.scanner.protocol.SdsXmlResponseAssembler
+import com.example.cometalert.scanner.protocol.SdsScannerInfo
+import com.example.cometalert.scanner.protocol.SdsModel
+import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import com.example.cometalert.scanner.protocol.SdsCapability
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
 class SdsScannerController(private val context: Context) : Closeable {
@@ -17,7 +22,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         val model: String? = null, val firmware: String? = null,
         val volume: Int? = null, val squelch: Int? = null,
         val status: String? = null, val connected: Boolean = false,
-        val endpoint: String? = null
+        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap()
     )
     interface Listener { fun onState(state: State); fun onLine(line: String); fun onError(message: String) }
 
@@ -31,6 +36,8 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Volatile private var running = false
     @Volatile private var reader: Thread? = null
     private val line = StringBuilder()
+    private val xmlAssembler = SdsXmlResponseAssembler()
+    @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
 
     fun setListener(value: Listener?) { listener = value }
     fun currentState() = state
@@ -95,17 +102,18 @@ class SdsScannerController(private val context: Context) : Closeable {
         } catch (t: Throwable) { fail(t) }
     }
 
-    fun refresh() = enqueue { listOf("MDL", "VER", "VOL", "SQL", "STS", "GSI").forEach(::sendNow) }
+    fun refresh() = enqueue { listOf("MDL", "VER", "VOL", "SQL", "STS", "GSI", "PSI").forEach(::sendNow) }
     fun setVolume(value: Int) {
-        val max = if (state.model == "SDS200") 29 else 15
-        require(value in 0..max) { "Volume must be between 0 and $max for the detected model." }
+        val range = capabilities.volumeRange ?: error("Identify scanner model with MDL before setting volume.")
+        require(value in range) { "Volume is outside the supported range $range for ${capabilities.model}." }
         enqueue { sendNow("VOL,$value") }
     }
     fun setSquelch(value: Int) {
-        val max = if (state.model == "SDS200") 19 else 15
-        require(value in 0..max) { "Squelch must be between 0 and $max for the detected model." }
+        val range = capabilities.squelchRange ?: error("Identify scanner model with MDL before setting squelch.")
+        require(value in range) { "Squelch is outside the supported range $range for ${capabilities.model}." }
         enqueue { sendNow("SQL,$value") }
     }
+    fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
     fun hold() = enqueue { sendNow("HLD") }
     fun nextChannel() = enqueue { sendNow("NXT") }
     fun previousChannel() = enqueue { sendNow("PRV") }
@@ -146,9 +154,27 @@ class SdsScannerController(private val context: Context) : Closeable {
 
     private fun parse(text: String) {
         listener?.onLine(text)
+        try {
+            val document = xmlAssembler.feed(text)
+            if (document != null) {
+                val info = SdsScannerInfo.from(document)
+                state = state.copy(scannerInfo = info.properties, status = document.command + " XML received")
+                publish()
+                return
+            }
+            if (xmlAssembler.isAssembling()) return
+        } catch (t: Throwable) {
+            listener?.onError(t.message ?: "Invalid scanner XML")
+            return
+        }
         val fields = text.split(',')
         val next = when (fields[0].uppercase()) {
-            "MDL" -> state.copy(model = normalize(fields.getOrNull(1).orEmpty()))
+            "MDL" -> {
+                val reported = fields.getOrNull(1).orEmpty()
+                val detected = SdsModelCapabilities.normalize(reported)
+                capabilities = SdsModelCapabilities.forModel(detected)
+                state.copy(model = if (detected == SdsModel.UNKNOWN) null else detected.name)
+            }
             "VER" -> state.copy(firmware = fields.getOrNull(1))
             "VOL" -> state.copy(volume = fields.getOrNull(1)?.toIntOrNull())
             "SQL" -> state.copy(squelch = fields.getOrNull(1)?.toIntOrNull())
