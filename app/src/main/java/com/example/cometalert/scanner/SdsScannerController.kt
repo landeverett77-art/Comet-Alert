@@ -188,6 +188,7 @@ class SdsScannerController(private val context: Context) : Closeable {
                 if (continuation.isActive) continuation.resume(Unit)
             } catch (t: Throwable) {
                 waterfallBusExclusive = false
+                resumeTelemetryAfterWaterfall = false
                 if (continuation.isActive) continuation.resumeWithException(t)
             }
         }
