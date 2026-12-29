@@ -2,6 +2,8 @@ package com.example.cometalert.sdr.embedded
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ProximityWatchTargetTest {
@@ -33,10 +35,10 @@ class ProximityWatchTargetTest {
         assertEquals(radius.toDouble(), KenoraGeofence.distanceMeters(
             latitudeAtBoundary, KenoraGeofence.CENTER_LONGITUDE
         ), 0.01)
-        assertEquals(true, KenoraGeofence.contains(
+        assertTrue(KenoraGeofence.contains(
             latitudeAtBoundary, KenoraGeofence.CENTER_LONGITUDE
         ))
-        assertEquals(false, KenoraGeofence.contains(
+        assertFalse(KenoraGeofence.contains(
             latitudeOutside, KenoraGeofence.CENTER_LONGITUDE
         ))
     }
