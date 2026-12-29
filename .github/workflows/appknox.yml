@@ -14,6 +14,8 @@ permissions:
 jobs:
   appknox:
     runs-on: ubuntu-latest
+    env:
+      APPKNOX_ACCESS_TOKEN: ${{ secrets.APPKNOX_ACCESS_TOKEN }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -36,13 +38,17 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Appknox GitHub action
-        if: success()
+        if: ${{ env.APPKNOX_ACCESS_TOKEN != '' }}
         uses: appknox/appknox-github-action@b7d2bfb2321d5544e97bffcba48557234ab953a4
         with:
           appknox_access_token: ${{ secrets.APPKNOX_ACCESS_TOKEN }}
           file_path: app/build/outputs/apk/debug/app-debug.apk
           risk_threshold: MEDIUM
           sarif: Enable
+
+      - name: Explain skipped Appknox scan
+        if: ${{ env.APPKNOX_ACCESS_TOKEN == '' }}
+        run: echo "Appknox scan skipped; configure APPKNOX_ACCESS_TOKEN in repository secrets to enable the external scan."
 
       - name: Upload SARIF to GitHub
         if: always() && hashFiles('report.sarif') != ''
