@@ -20,8 +20,7 @@ RUN yes | sdkmanager --sdk_root="${ANDROID_SDK_ROOT}" --licenses >/dev/null \
 
 WORKDIR /workspace
 COPY . .
-ARG MAPS_API_KEY=
-RUN chmod +x gradlew && ./gradlew clean assembleDebug -PMAPS_API_KEY="$MAPS_API_KEY"
+RUN chmod +x gradlew && ./gradlew clean assembleDebug
 
 FROM eclipse-temurin:17-jre-jammy AS export
 COPY --from=build /workspace/app/build/outputs/apk/debug/app-debug.apk /app-debug.apk
