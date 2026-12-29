@@ -169,7 +169,7 @@ class MainActivity : Activity() {
             setPadding(12, 8, 12, 8)
         }
         linkView = TextView(this).apply {
-            text = "LINK: BLUETOOTH LE • RX ONLY     GNSS: ANDROID LOCATION"
+            text = "LINK: BLUETOOTH LE     GNSS: ANDROID LOCATION"
             textSize = 11f
             setTextColor(0xFF94A3B8.toInt())
             setPadding(12, 6, 12, 6)
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
                 String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0),
                 selectedModulation,
                 selectedBand,
-                "RX",
+                "",
                 null,
                 selectedChannelLabel
             )
