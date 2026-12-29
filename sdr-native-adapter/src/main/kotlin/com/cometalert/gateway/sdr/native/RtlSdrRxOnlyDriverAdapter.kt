@@ -124,13 +124,14 @@ class RtlSdrRxOnlyDriverAdapter(
         setOf(IqSampleFormat.CU8, IqSampleFormat.CS16)
 
     @Synchronized
-    override fun setRxCenterFrequency(frequencyHz: Long) {
+    override fun setRxCenterFrequency(frequencyHz: Long): Long {
         ensureOpen()
         require(frequencyHz in 1L..0xFFFF_FFFFL) {
             "Frequency $frequencyHz Hz exceeds librtlsdr uint32 range"
         }
         val status = lib.rtlsdr_set_center_freq(devPtr, frequencyHz.toInt())
         check(status == 0) { "rtlsdr_set_center_freq($frequencyHz) failed with code $status" }
+        return Integer.toUnsignedLong(lib.rtlsdr_get_center_freq(devPtr))
     }
 
     @Synchronized
