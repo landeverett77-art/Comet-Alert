@@ -33,6 +33,31 @@ data class ProximityWatchTarget(
     }
 }
 
+/** Pure geodesic calculations for the fixed Kenora 30 km watch boundary. */
+object KenoraGeofence {
+    private const val EARTH_MEAN_RADIUS_METERS = 6_371_008.8
+    const val CENTER_LATITUDE = ProximityWatchTarget.KENORA_LATITUDE
+    const val CENTER_LONGITUDE = ProximityWatchTarget.KENORA_LONGITUDE
+    const val RADIUS_METERS = ProximityWatchTarget.KENORA_RADIUS_METERS
+
+    fun distanceMeters(latitude: Double, longitude: Double): Double {
+        require(latitude.isFinite() && latitude in -90.0..90.0)
+        require(longitude.isFinite() && longitude in -180.0..180.0)
+        val lat1 = Math.toRadians(CENTER_LATITUDE)
+        val lat2 = Math.toRadians(latitude)
+        val deltaLat = lat2 - lat1
+        val deltaLon = Math.toRadians(longitude - CENTER_LONGITUDE)
+        val a = kotlin.math.sin(deltaLat / 2) * kotlin.math.sin(deltaLat / 2) +
+            kotlin.math.cos(lat1) * kotlin.math.cos(lat2) *
+            kotlin.math.sin(deltaLon / 2) * kotlin.math.sin(deltaLon / 2)
+        val centralAngle = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+        return EARTH_MEAN_RADIUS_METERS * centralAngle
+    }
+
+    fun contains(latitude: Double, longitude: Double): Boolean =
+        distanceMeters(latitude, longitude) <= RADIUS_METERS
+}
+
 data class ProximityListenAlert(
     val target: ProximityWatchTarget,
     val measuredDbfs: Float,
@@ -74,15 +99,11 @@ class ProximitySignalMonitor(
             reset()
             return null
         }
-        val distance = FloatArray(1)
-        Location.distanceBetween(
-            location.latitude, location.longitude,
-            ProximityWatchTarget.KENORA_LATITUDE,
-            ProximityWatchTarget.KENORA_LONGITUDE, distance
-        )
-        val distanceMeters = distance[0]
+        val distanceMeters = KenoraGeofence.distanceMeters(
+            location.latitude, location.longitude
+        ).toFloat()
         if (!distanceMeters.isFinite() ||
-            distanceMeters > ProximityWatchTarget.KENORA_RADIUS_METERS
+            distanceMeters > KenoraGeofence.RADIUS_METERS
         ) {
             reset()
             return null
