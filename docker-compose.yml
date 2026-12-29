@@ -3,7 +3,5 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        MAPS_API_KEY: ${MAPS_API_KEY:-}
     volumes:
       - ./dist:/output
