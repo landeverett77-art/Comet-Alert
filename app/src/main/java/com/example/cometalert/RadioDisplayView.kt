@@ -15,15 +15,17 @@ class RadioDisplayView(context: Context) : View(context) {
     private var band = "VHF"
     private var input = "RX"
     private var signalLevel: Int? = null
+    private var channelLabel: String? = null
 
     fun setReadout(frequencyMhz: String, modulation: String, selectedBand: String,
-                   receiverLabel: String = "RX", signal: Int? = null) {
+                   receiverLabel: String = "RX", signal: Int? = null, channel: String? = null) {
         frequency = frequencyMhz
         mode = modulation
         band = selectedBand
         input = receiverLabel
         signalLevel = signal?.coerceIn(0, 5)
-        contentDescription = "$frequency MHz, $mode, $band, $input"
+        channelLabel = channel
+        contentDescription = "$frequency MHz, $mode, $band, $input" + (channel?.let { ", $it" } ?: "")
         invalidate()
     }
 
@@ -49,6 +51,10 @@ class RadioDisplayView(context: Context) : View(context) {
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = h * 0.20f
         canvas.drawText("MHz", 20f, h * 0.84f, paint)
+        channelLabel?.let {
+            paint.textSize = h * 0.16f
+            canvas.drawText(it, w * 0.34f, h * 0.84f, paint)
+        }
         paint.textSize = h * 0.25f
         canvas.drawText(mode, w * 0.69f, h * 0.34f, paint)
         canvas.drawText(band, w * 0.69f, h * 0.62f, paint)
