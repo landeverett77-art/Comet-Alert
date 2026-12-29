@@ -98,7 +98,7 @@ class JnaSoapyRxNativeBridge(
 
     override fun getStreamFormats(deviceHandle: Long, direction: Int, channel: Int): List<String> {
         requireRx(direction); val n = LongByReference()
-        return strings(lib.SoapySDRDevice_getStreamFormats(Pointer(deviceHandle), RX, channel, n), n.value)
+        return strings(lib.SoapySDRDevice_getStreamFormats(Pointer(deviceHandle), RX, channel, n), n.value.toInt())
     }
 
     override fun setFrequency(deviceHandle: Long, direction: Int, channel: Int, freqHz: Double) {
