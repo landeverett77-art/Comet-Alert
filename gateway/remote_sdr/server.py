@@ -1,7 +1,6 @@
 """TLS-only aiohttp WebSocket gateway. Hardware is supplied by a trusted backend plugin."""
 from __future__ import annotations
 
-import asyncio
 import importlib
 import json
 import logging
@@ -60,7 +59,8 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     if not allowed:
         raise web.HTTPUnauthorized(text="Invalid bearer token.")
     origin = request.headers.get("Origin", "")
-    if origin not in request.app["origins"]:
+    # Native Android clients may omit Origin; browsers must present an allowlisted origin.
+    if origin and origin not in request.app["origins"]:
         raise web.HTTPForbidden(text="Origin is not allowed.")
     if request.headers.get("Sec-WebSocket-Protocol") != "comet-alert-rx-v1":
         raise web.HTTPBadRequest(text="Required WebSocket subprotocol missing.")
