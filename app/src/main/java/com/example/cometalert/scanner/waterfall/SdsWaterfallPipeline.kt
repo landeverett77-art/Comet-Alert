@@ -60,10 +60,6 @@ class SdsWaterfallPipeline(
     private val firmware: String?,
     private val commands: WaterfallCommands,
     private val scope: CoroutineScope,
-    private val validCenterFrequencyHz: LongRange,
-    private val validSpanHz: LongRange,
-    private val validStepHz: LongRange,
-    private val validGain: IntRange
 ) {
     private val lifecycleMutex = kotlinx.coroutines.sync.Mutex()
     private val output = MutableSharedFlow<WaterfallFrame>(
@@ -161,10 +157,10 @@ class SdsWaterfallPipeline(
     }
 
     private fun validate(c: WaterfallConfiguration) {
-        require(c.centerFrequencyHz in validCenterFrequencyHz) { "Center frequency is outside model limits." }
-        require(c.spanHz in validSpanHz) { "Waterfall span is outside model limits." }
-        require(c.stepHz in validStepHz) { "Waterfall step is outside model limits." }
-        require(c.gain in validGain) { "Waterfall gain is outside model limits." }
+        require(c.centerFrequencyHz > 0) { "Center frequency must be positive." }
+        require(c.spanHz > 0) { "Waterfall span must be positive." }
+        require(c.stepHz > 0) { "Waterfall step must be positive." }
+        // Model-specific frequency/span/step/gain bounds are enforced only by the verified adapter profile.
     }
 
     private suspend fun cleanupAfterFailure(original: Throwable) = withContext(NonCancellable) {
