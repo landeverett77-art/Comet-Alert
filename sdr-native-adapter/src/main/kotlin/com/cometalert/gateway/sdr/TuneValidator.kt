@@ -31,6 +31,8 @@ class RxTuneValidator(private val capabilities:GatewayCapabilitiesDto) {
   }
   request.overallGainDb?.let { gain -> val g=capabilities.overallGainRangeDb
    if(!gain.isFinite()||gain<g.minDb||gain>g.maxDb) return reject(400,"OVERALL_GAIN_OUT_OF_RANGE","Overall gain is outside the supported range.")
+   val steps=(gain-g.minDb)/g.stepDb
+   if(kotlin.math.abs(steps-kotlin.math.round(steps))>1e-6) return reject(400,"OVERALL_GAIN_STEP_MISALIGNED","Overall gain does not align to supported steps.")
   }
   for((name,gain) in request.elementGainsDb) {
    val element=capabilities.gainElements.firstOrNull{it.name.equals(name,true)} ?: return reject(400,"UNKNOWN_GAIN_ELEMENT","Unknown gain element: $name")
@@ -44,9 +46,10 @@ class RxTuneValidator(private val capabilities:GatewayCapabilitiesDto) {
  fun validateAndApply(request:RxTuneRequest,adapter:RxOnlySdrAdapter,onSettled:(SettledRxState)->Unit):SettledRxState {
   when(val result=validate(request)){is TuneValidationResult.Rejected->throw TuneRejectedException(result.statusCode,result.errorCode,result.message);is TuneValidationResult.Valid->Unit}
   request.antenna?.let(adapter::setRxAntenna);request.sampleRateHz?.let(adapter::setRxSampleRate)
-  adapter.setRxCenterFrequency(request.centerFreqHz);request.overallGainDb?.let(adapter::setRxOverallGain)
+  val settledFrequency=adapter.setRxCenterFrequency(request.centerFreqHz)
+  request.overallGainDb?.let(adapter::setRxOverallGain)
   request.elementGainsDb.forEach(adapter::setRxElementGain)
-  val state=SettledRxState(request.centerFreqHz,request.sampleRateHz?:capabilities.supportedSampleRatesHz.first(),request.overallGainDb,request.elementGainsDb,request.antenna)
+  val state=SettledRxState(settledFrequency,request.sampleRateHz?:capabilities.supportedSampleRatesHz.first(),request.overallGainDb,request.elementGainsDb,request.antenna)
   onSettled(state);return state
  }
  private fun reject(status:Int,code:String,message:String)=TuneValidationResult.Rejected(status,code,message)
