@@ -14,6 +14,9 @@ android {
         versionCode = 2
         versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["MAPS_API_KEY"] = providers.gradleProperty("MAPS_API_KEY")
+            .orElse(providers.environmentVariable("MAPS_API_KEY"))
+            .getOrElse("")
     }
 
     buildTypes {
@@ -37,12 +40,6 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-    }
-
-    defaultConfig {
-        manifestPlaceholders["MAPS_API_KEY"] = providers.gradleProperty("MAPS_API_KEY")
-            .orElse(providers.environmentVariable("MAPS_API_KEY"))
-            .getOrElse("")
     }
 
     buildFeatures {
