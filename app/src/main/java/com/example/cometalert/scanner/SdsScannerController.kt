@@ -22,7 +22,7 @@ class SdsScannerController(private val context: Context) : Closeable {
         val model: String? = null, val firmware: String? = null,
         val volume: Int? = null, val squelch: Int? = null,
         val status: String? = null, val connected: Boolean = false,
-        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap()
+        val endpoint: String? = null, val scannerInfo: Map<String, String?> = emptyMap(), val batteryTelemetry: String? = null, val waterfallMode: String? = null
     )
     interface Listener { fun onState(state: State); fun onLine(line: String); fun onError(message: String) }
 
@@ -114,6 +114,14 @@ class SdsScannerController(private val context: Context) : Closeable {
         enqueue { sendNow("SQL,$value") }
     }
     fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
+    fun requestWaterfallStatus() = enqueue { capabilities.require(SdsCapability.WATERFALL); sendNow("GST") }
+    fun setWaterfallPublication(enabled: Boolean) = enqueue {
+        capabilities.require(SdsCapability.WATERFALL)
+        check(state.waterfallMode != null) { "Query GST and verify Waterfall mode before publication." }
+        val stateToken = if (enabled) "ON" else "OFF"
+        sendNow("PWF,1,$stateToken")
+        sendNow("GWF,1,$stateToken")
+    }
     fun hold() = enqueue { sendNow("HLD") }
     fun nextChannel() = enqueue { sendNow("NXT") }
     fun previousChannel() = enqueue { sendNow("PRV") }
@@ -158,7 +166,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             val document = xmlAssembler.feed(text)
             if (document != null) {
                 val info = SdsScannerInfo.from(document)
-                state = state.copy(scannerInfo = info.properties, status = document.command + " XML received")
+                state = state.copy(scannerInfo = info.properties, batteryTelemetry = info.properties["Battery"] ?: state.batteryTelemetry, status = document.command + " XML received")
                 publish()
                 return
             }
@@ -182,6 +190,14 @@ class SdsScannerController(private val context: Context) : Closeable {
             "VOL" -> state.copy(volume = fields.getOrNull(1)?.toIntOrNull())
             "SQL" -> state.copy(squelch = fields.getOrNull(1)?.toIntOrNull())
             "STS" -> state.copy(status = fields.drop(1).joinToString(","))
+            "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
+            "GST" -> {
+                val displayForm = fields.firstOrNull().orEmpty()
+                val tailStart = 1 + (2 * displayForm.length)
+                if (displayForm.length in 5..20 && displayForm.all { it == '0' || it == '1' } && fields.size == tailStart + 12) {
+                    state.copy(status = "Waterfall status received", waterfallMode = fields.getOrNull(tailStart + 3))
+                } else state.copy(status = "GST response shape not recognized")
+            }
             else -> state
         }
         if (next != state) { state = next; publish() }
