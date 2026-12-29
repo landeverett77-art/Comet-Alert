@@ -63,5 +63,15 @@ jobs:
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+      - name: Verify Android runtime dependency isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath > /tmp/android-release-dependencies.txt
+          if grep -E 'sdr-native-adapter|net\.java\.dev\.jna|io\.ktor:ktor-server|io\.ktor:ktor-server-netty|io\.ktor:ktor-server-core|io\.ktor:ktor-server-websockets|io\.ktor:ktor-server-content-negotiation|io\.netty' /tmp/android-release-dependencies.txt; then
+            echo "Server/native JVM dependencies leaked into the Android release runtime."
+            exit 1
+          fi
+          echo "Android release runtime is isolated from the native adapter, JNA, Netty, and Ktor Server."
       - name: Compile Android app and run local unit tests
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
