@@ -18,10 +18,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Wireless-only implementation of RemoteIqSource for the Comet Alert RX gateway.
@@ -234,7 +230,5 @@ class RemoteGatewayIqSource(
         activeSocket?.close(1000, "Source released")
         activeSocket = null
         leaseId = null
-        client.dispatcher().executorService().shutdown()
-        client.connectionPool().evictAll()
     }
 }
