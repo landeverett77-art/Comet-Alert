@@ -3,8 +3,8 @@ project(comet_rtlsdr_android LANGUAGES C CXX)
 
 include(FetchContent)
 
-# Pinned Android-capable librtlsdr fork. This revision adds rtlsdr_open_fd(),
-# implemented using libusb_wrap_sys_device(), and shares normal tuner setup.
+# Pinned Android-capable librtlsdr fork. It provides rtlsdr_open_fd(), which
+# wraps the UsbManager-owned descriptor with libusb_wrap_sys_device().
 FetchContent_Declare(
     rfanalyzer
     GIT_REPOSITORY https://github.com/demantz/RFAnalyzer.git
@@ -16,9 +16,8 @@ if(NOT rfanalyzer_POPULATED)
     FetchContent_Populate(rfanalyzer)
 endif()
 
-# Build upstream libusb sources with Android's NDK/Bionic toolchain.
-add_subdirectory("${rfanalyzer_SOURCE_DIR}/libusb/src/main/cpp"
-                 "${CMAKE_CURRENT_BINARY_DIR}/libusb")
+set(LIBUSB_CMAKE "${rfanalyzer_SOURCE_DIR}/libusb/src/main/cpp")
+add_subdirectory("${LIBUSB_CMAKE}" "${CMAKE_CURRENT_BINARY_DIR}/libusb")
 
 set(RTLSDR_DIR "${rfanalyzer_SOURCE_DIR}/librtlsdr/src/main/cpp/librtlsdr")
 add_library(comet_rtlsdr_jni SHARED
@@ -32,9 +31,9 @@ add_library(comet_rtlsdr_jni SHARED
 )
 target_include_directories(comet_rtlsdr_jni PRIVATE
     "${RTLSDR_DIR}"
-    "${rfanalyzer_SOURCE_DIR}/libusb/src/main/cpp/libusb/libusb"
-    "${rfanalyzer_SOURCE_DIR}/libusb/src/main/cpp/libusb/libusb/os"
-    "${rfanalyzer_SOURCE_DIR}/libusb/src/main/cpp/libusb/android"
+    "${LIBUSB_CMAKE}/libusb"
+    "${LIBUSB_CMAKE}/libusb/os"
+    "${LIBUSB_CMAKE}/libusb/android"
 )
 target_compile_definitions(comet_rtlsdr_jni PRIVATE rtlsdr_EXPORTS)
 target_compile_options(comet_rtlsdr_jni PRIVATE -O2 -fvisibility=hidden)
