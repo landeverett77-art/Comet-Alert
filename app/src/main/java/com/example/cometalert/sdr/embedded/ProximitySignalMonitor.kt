@@ -63,9 +63,17 @@ class ProximitySignalMonitor(
         if (frame.format != SdriFrameDecoder.SampleFormat.CS16 ||
             !frame.retuneSettled || frame.overflow ||
             frame.centerFreqHz != target.centerFreqHz
-        ) return null
+        ) {
+            // A format change, retune, overflow, or frequency mismatch breaks
+            // continuity; do not carry an open squelch state across the gap.
+            reset()
+            return null
+        }
 
-        val location = currentLocation ?: return null
+        val location = currentLocation ?: run {
+            reset()
+            return null
+        }
         val distance = FloatArray(1)
         Location.distanceBetween(
             location.latitude, location.longitude,
