@@ -32,7 +32,7 @@ class SdsScannerWaterfallCommands(
 
     override suspend fun configure(configuration: WaterfallConfiguration) {
         controller.executeWaterfallCommand(
-            "WTP,\${configuration.centerFrequencyHz},\${configuration.spanHz},\${configuration.stepHz},\${configuration.gain}"
+            "WTP," + configuration.centerFrequencyHz + "," + configuration.spanHz + "," + configuration.stepHz + "," + configuration.gain
         )
     }
 
