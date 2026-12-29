@@ -66,6 +66,7 @@ class MultiBandVhfUhfScanner(
     private val appContext = context.applicationContext
     private val fm = MediaTekFmHardwareSource(appContext)
     private val modem = MediaTekModemSignalSource(appContext)
+    private val fmAudioRouter = com.cometalert.android.sdr.mediatek.MediaTekFmAudioRouter(appContext)
     private val mutableStatus = MutableStateFlow(ScannerStatus())
     val status: StateFlow<ScannerStatus> = mutableStatus.asStateFlow()
     private var scanJob: Job? = null
@@ -104,7 +105,12 @@ class MultiBandVhfUhfScanner(
 
             val fmChannel = channels.firstOrNull { it.band == RfBand.VHF_FM_SOC }
             if (fmChannel != null) {
-                launch(Dispatchers.IO) { runCatching { fm.startListening(this, fmChannel.freqHz) } }
+                launch(Dispatchers.IO) {
+                    runCatching { fm.startListening(this, fmChannel.freqHz) }
+                    if (fm.telemetry.status == "receiving") {
+                        fmAudioRouter.setFmAudioEnabled(true)
+                    }
+                }
             }
 
             if (remoteSource == null) {
@@ -125,14 +131,13 @@ class MultiBandVhfUhfScanner(
             var locked: ScanChannel? = null
             var lockUntil = 0L
             var lastTuneAt = 0L
-            var currentCenter = 0L
             val hopper = launch(Dispatchers.IO) {
                 while (isActive) {
                     val now = System.nanoTime() / 1_000_000L
                     if (locked == null && now >= lockUntil && now - lastTuneAt >= 250L) {
                         val center = windows[windowIndex++ % windows.size]
                         runCatching { remoteSource.tune(center, 2_048_000L) }
-                            .onSuccess { currentCenter = center; lastTuneAt = now }
+                            .onSuccess { lastTuneAt = now }
                             .onFailure { mutableStatus.value = mutableStatus.value.copy(error = it.message) }
                     }
                     delay(25L)
@@ -184,6 +189,7 @@ class MultiBandVhfUhfScanner(
     suspend fun stopAndRelease() {
         scanJob?.cancelAndJoin()
         scanJob = null
+        fmAudioRouter.setFmAudioEnabled(false)
         runCatching { fm.stop() }
         audioPlayer.close()
         mutableStatus.value = ScannerStatus(activeSource = "STOPPED")
@@ -192,6 +198,7 @@ class MultiBandVhfUhfScanner(
     fun stop() {
         scanJob?.cancel()
         scanJob = null
+        fmAudioRouter.setFmAudioEnabled(false)
         // AudioTrack is retained across scan restarts; release via stopAndRelease().
         mutableStatus.value = ScannerStatus(activeSource = "STOPPING")
     }
