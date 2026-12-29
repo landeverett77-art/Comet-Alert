@@ -86,7 +86,6 @@ class SdsScannerController(private val context: Context) : Closeable {
             running = true
             state = State(connected = true, endpoint = "${address.trim()}:$udpPort")
             publish()
-            listOf("MDL", "VER", "VOL", "SQL", "STS").forEach(::sendNow)
             startReader("SDS-UDP-reader") {
                 val data = ByteArray(8192)
                 while (running) {
@@ -99,6 +98,7 @@ class SdsScannerController(private val context: Context) : Closeable {
                     }
                 }
             }
+            sendNow("MDL")
         } catch (t: Throwable) { fail(t) }
     }
 
