@@ -2,89 +2,119 @@
 
 ## Scope
 
-Add Verkada Command as an optional external camera and physical-security event source for Comet Alert. This integration supplements (and does not replace) Comet Alert's existing GPS/Google Maps dashboard, BLE scanner, FSET monitor, or radio roadmap.
+Verkada Command camera inventory and read-only security events are a first-class external provider for Comet Alert when an organization connects an authorized tenant. They supplement, and do not replace, Comet Alert's existing GPS/Google Maps dashboard, BLE scanner, FSET monitor, or radio roadmap.
 
-Initial read-only capabilities:
-- Register and list organization cameras and their site/location/status metadata.
-- Receive camera alerts such as online/offline, tamper, motion, crowd, and Person of Interest notifications where enabled by the organization's Verkada permissions.
-- Normalize incoming events into Comet Alert notifications and, when reliable camera coordinates are supplied, show camera locations on the existing Google Maps dashboard.
-- Keep camera/access-control integration optional and isolated behind a provider adapter.
+The local-network scanner and IP/PoE device classification remain core scanner capabilities even without a Verkada tenant. Actual PoE power, class, and port state must come from managed-switch APIs, SNMP, LLDP, or trusted device telemetry; otherwise report **unknown**.
 
-Access-control events may be added as a separate opt-in capability after the camera event flow is validated. Door unlock, credential changes, camera configuration changes, and other write operations are explicitly out of scope for the first release.
+Initial provider scope:
+- Read camera inventory, status, site and location metadata.
+- Ingest camera online/offline, tamper, motion, crowd and other authorized event types.
+- Normalize events for the Comet Alert alert feed and map cameras only when valid coordinates exist.
+- Add access-control, sensor and alarm event categories as separately permissioned read-only sources after the camera path is validated.
+- Keep device writes, remote unlock, user/credential changes, camera configuration, and live video outside the initial release.
 
-## Required architecture
+## Reference collection inspected
 
-Do not put a Verkada API key or API token in the Android APK, source code, app preferences, logs, or client-side configuration.
+Repository: https://github.com/joelkverkada/VerkadaCommandAPI
 
-Use a small HTTPS integration service as the trust boundary:
-1. An organization administrator creates a Verkada API key with the minimum required Camera read-only permissions.
-2. The service stores that key in a server-side secret manager and exchanges it for a short-lived Verkada API token.
-3. The service calls Verkada APIs and refreshes the token when it expires (tokens are valid for 30 minutes).
-4. For near-real-time alerts, Verkada Command sends webhook POSTs to the service. The service validates the configured webhook secret according to Verkada's current webhook security requirements, acknowledges valid deliveries promptly, and queues normalized events.
-5. Comet Alert authenticates to the service and retrieves normalized camera metadata and alert events. The Android app never receives Verkada credentials.
+The repository contains a Postman collection named **Verkada Command API** (collection v2.0.0), inspected from main at blob SHA 44f5f4faaf55e4b6d72000d7c442ebc98eb3bd29. It contains 89 requests grouped into API Tokens (1), Camera (27), Core (5), Access (31), Sensor (2), Guest (4), Alarm (2), Events (1), Viewing Station (1), Helix (9), and Webhook Models (6).
 
-## Verkada API references
+The collection is a reference, not an SDK or Android library. It includes both read and write operations. Comet Alert must select only read-only operations required by enabled tenant permissions. Do not import or execute the collection wholesale, and do not copy example credentials or identifiers.
 
-- Token creation: `POST https://api.verkada.com/token`, with the organization API key in `x-api-key`.
-- Token-authenticated requests use `x-verkada-auth`.
-- Current v2 camera inventory: `GET https://api.verkada.com/v2/cameras` (follow the current pagination contract).
-- Camera alerts are documented at `GET https://api.verkada.com/cameras/v1/alerts`.
-- Verkada webhooks can deliver camera, license-plate recognition, access-control, sensor, and alarm events without polling.
+Useful V1 reference operations include camera devices, alerts, camera analytics, access information, sensor alerts, audit logs and webhook event models. For new development, prefer Verkada's standardized V2 API where an equivalent endpoint exists. V1 remains supported, but official docs recommend V2 for new integrations.
 
-Use the API version and request/response schema currently published in Verkada's official documentation; do not infer endpoints from the third-party PowerShell module. The module at https://github.com/bepsoccer/verkadaModule is a community-maintained reference and its README explicitly says to use it at your own risk.
+## API authentication and endpoints
+
+Verkada uses a two-key flow:
+1. An organization administrator creates a top-level API key with minimum required product permissions and critical-endpoint permissions disabled unless specifically required.
+2. A trusted server exchanges it using POST https://{region}.verkada.com/token with x-api-key.
+3. The server receives a short-lived token valid for 30 minutes.
+4. The server sends that token in x-verkada-auth for Verkada API calls.
+5. The Android application authenticates only to the Comet Alert gateway. It never receives the Verkada key or token.
+
+For new integration work, official V2 documentation describes:
+- GET /v2/cameras?limit=100 for camera inventory.
+- GET /v2/events for unified camera, access-control and sensor events.
+- V2 cursor/limit pagination, following each endpoint's current contract.
+
+The collection also documents V1 endpoints:
+- GET /cameras/v1/devices for camera inventory.
+- GET /cameras/v1/alerts for camera alerts.
+- V1 pagination uses page_token and next_page_token.
+
+Do not assume V1 and V2 response shapes or pagination are interchangeable. Always follow the current region-specific host, endpoint schema, permissions and official docs.
+
+## Android client adapter added in this PR
+
+The Android module adds Retrofit, Gson converter and OkHttp dependencies plus package com.example.cometalert.verkada:
+- VerkadaGatewayApi: typed calls to Comet Alert's normalized camera and event routes.
+- VerkadaGatewayClient: HTTPS-only Retrofit/OkHttp client with a runtime Comet Alert session-token provider.
+- VerkadaModels: camera and normalized event DTOs.
+
+Gateway contract:
+- GET /v1/verkada/cameras returns a JSON array of camera objects.
+- GET /v1/verkada/events?cursor=...&limit=100 returns { "events": [...], "next_cursor": "..." }.
+- Camera fields: camera_id, camera_name, site_name, status, latitude, longitude.
+- Event fields: event_id, event_type, occurred_at, camera_id, camera_name, site_name, latitude, longitude, severity.
+
+These are Comet Alert gateway routes, not Verkada routes. The server implementation, tenant credential vault, webhook receiver, and authenticated app session provider are not included in this Android-only change. The adapter is not yet wired into the dashboard and remains inactive until those services exist. It fails closed if the gateway URL is not HTTPS or the session token is missing.
+
+The existing native Activity, Google Maps dashboard, BLE scanner, GPS, and FSET monitor remain unchanged. The sample repository catherinejchen/verkada-android-interview is a cat/bird Compose sample, not a Verkada integration; only general networking architecture patterns were considered. No sample app code or embedded Unsplash key is imported.
+
+## Server-side integration requirements
+
+- Store top-level API keys and webhook secrets only in server-side secret storage.
+- Use least-privilege read-only permissions for initial camera inventory and events.
+- Generate/re-generate the 30-minute Verkada token on the server; never send it to Android.
+- Validate webhook authenticity, schema, tenant ownership, replay and duplicate delivery.
+- Acknowledge valid webhook requests promptly and process asynchronously.
+- Apply rate limits, request-size limits, tenant isolation, and safe retry/backoff.
+- Never log credentials, private camera URLs, or sensitive event payloads.
+- Keep LPR, Person of Interest, and other personal data disabled unless explicitly authorized and needed.
+- Keep live/historical video and all write operations disabled in the first release.
+- Provide disconnect/revoke handling and clear unavailable/error states.
 
 ## Event normalization
 
-Map provider events into a provider-neutral Comet Alert model:
-- provider = `verkada`
-- event_id = stable provider event identifier when supplied
-- event_type = normalized category (camera_online, camera_offline, tamper, motion, crowd, poi, access, sensor, alarm)
-- occurred_at = provider event timestamp, normalized to UTC
-- camera_id / device_id = provider identifier
-- camera_name / site_name = display metadata
-- latitude / longitude = optional; only plot when valid provider coordinates are present
-- severity = Comet Alert classification, preserving the original provider event type and payload reference
+Normalize provider events into a provider-neutral Comet Alert event:
+- provider = verkada
+- stable event_id where supplied
+- normalized event_type while retaining the original provider type
+- provider timestamp normalized to UTC
+- camera/device and site identifiers
+- optional coordinates only when valid and supplied by trusted metadata
+- severity and source metadata for auditability
 
-Deduplicate on provider plus event identifier. If no stable identifier exists, use a documented deterministic fingerprint and a bounded deduplication window. Preserve the original event timestamp and source metadata for auditability.
-
-## Security and privacy requirements
-
-- Request only the product scopes and read-only permissions required for the enabled features.
-- Store API keys and webhook secrets only in server-side secret storage; never commit credentials.
-- Do not log tokens, keys, webhook secrets, private camera URLs, or sensitive event payloads.
-- Validate webhook authenticity and input schema before accepting events.
-- Apply rate limits, request-size limits, replay/deduplication controls, and tenant/org isolation.
-- Keep video/live-stream access disabled in the initial integration; it requires separate endpoint permissions and additional handling.
-- Provide an explicit disconnect/revoke path and clear status when the Verkada connection is unavailable.
-- Do not expose personal-identification or license-plate data in notifications unless the organization explicitly enables that event category and has authority to process it.
-- Restrict network discovery to networks the operator owns or is authorized to assess; use conservative rate limits and avoid exploit attempts or credential guessing.
-- Treat PoE power status as unknown unless confirmed by a supported managed-switch or device telemetry source.
+Deduplicate by provider plus stable event identifier. If none exists, use a documented deterministic fingerprint with a bounded deduplication window.
 
 ## Delivery plan
 
-1. **Network discovery baseline** — authorized subnet discovery, device fingerprinting, scan controls, and safe rate limits.
-2. **PoE and camera classification** — managed-switch integrations for port/PoE telemetry, plus IP-camera and service identification.
-3. **Verkada camera inventory** — token lifecycle, pagination, camera/site metadata, and normalized read-only response.
-4. **Event ingestion** — secure webhook receiver, event validation, durable queue, deduplication, and normalized event API.
-5. **Comet Alert client** — scanner results, camera inventory, alert feed, notification routing, and map markers using the existing Google Maps dashboard.
-6. **Verification** — tests for discovery boundaries, device fingerprints, token expiry, pagination, malformed/duplicate webhook payloads, tenant isolation, and offline/recovery behavior; then validate against authorized network and Verkada test environments.
+1. **Core network discovery** — authorized subnet scope, conservative rate limits and device fingerprinting.
+2. **PoE/device classification** — IP-camera identification and managed-switch telemetry; unknown when unverified.
+3. **Verkada server gateway** — tenant credential vault, token lifecycle, camera inventory, unified event ingestion, webhooks and deduplication.
+4. **Android integration** — authenticated session provider, gateway adapter, repository/use-case layer and error/loading states.
+5. **Dashboard** — scanner results, camera list, event feed and map markers using the existing Google Maps map.
+6. **Verification** — tests for HTTPS enforcement, missing session token, token expiry on server, pagination, webhook validation, duplicate events, tenant isolation and offline recovery.
 
 ## Acceptance criteria
 
-- PoE/IP-device scanning is part of the core Comet Alert scanner and does not depend on Verkada configuration.
-- No Verkada secret is present in the APK, Git history, or client logs.
-- Comet Alert remains useful when Verkada is not configured or is offline.
-- PoE status is shown only when confirmed by a supported telemetry source; otherwise it is clearly marked unknown.
-- Valid webhook events are acknowledged quickly and processed asynchronously.
-- Duplicate events do not create duplicate Comet Alert notifications.
-- Camera markers do not replace or interfere with the existing Google Maps dashboard.
-- Tests cover scan authorization/rate limits, token expiry, API errors, pagination, webhook validation, and event deduplication.
+- Core PoE/IP discovery works independently of Verkada configuration.
+- Verkada camera inventory and read-only events are first-class when a tenant is connected.
+- No Verkada secret exists in APK, Git history or client logs.
+- Existing Google Maps, BLE, GPS and FSET behavior is preserved.
+- PoE power is shown only when verified by supported telemetry.
+- Invalid/missing gateway configuration fails closed.
+- Events are tenant-scoped, validated, deduplicated and recoverable after transient errors.
+- No write, unlock, LPR, person-identification or video feature is enabled by default.
 
 ## Official documentation
 
-- https://apidocs.verkada.com/reference/quick-start-guide
-- https://apidocs.verkada.com/reference/overview
-- https://apidocs.verkada.com/reference/securing-webhooks
-- https://apidocs.verkada.com/reference/build-webhooks
-- https://apidocs.verkada.com/reference/getcamerainfoviewv1
-- https://apidocs.verkada.com/v1/reference/getnotificationsviewv1
+- Introduction and V2 recommendation: https://apidocs.verkada.com/reference/introduction
+- Quick start and token flow: https://apidocs.verkada.com/reference/quick-start-guide
+- Token endpoint and 30-minute lifetime: https://apidocs.verkada.com/reference/postloginapikeyviewv2
+- V2 unified events: https://apidocs.verkada.com/reference/geteventsviewv2
+- V1 camera inventory: https://apidocs.verkada.com/v1/reference/getcamerainfoviewv1
+- V1 camera alerts: https://apidocs.verkada.com/v1/reference/getnotificationsviewv1
+- V1 pagination: https://apidocs.verkada.com/v1/reference/pagination
+- Webhook security: https://apidocs.verkada.com/reference/securing-webhooks
+- Webhook setup: https://apidocs.verkada.com/reference/build-webhooks
