@@ -63,17 +63,17 @@ class RadioDisplayView(context: Context) : View(context) {
 
         val bars = signalLevel
         // Keep the SIGNAL label directly above its five-level meter.
-        val meterCenterX = w * 0.88f
-        paint.textAlign = Paint.Align.CENTER
+        val meterRight = w - 18f
+        paint.textAlign = Paint.Align.RIGHT
         paint.textSize = h * 0.13f
         paint.color = 0xFFFFD58A.toInt()
         canvas.drawText(if (bars == null) "SIGNAL --" else "SIGNAL $bars/5",
-            meterCenterX, h * 0.35f, paint)
+            meterRight, h * 0.35f, paint)
 
         val barWidth = 7f
         val barGap = 4f
         val totalWidth = barWidth * 5f + barGap * 4f
-        val startX = meterCenterX - totalWidth / 2f
+        val startX = meterRight - totalWidth
         val baseY = h * 0.82f
         for (i in 0 until 5) {
             val barHeight = h * (0.09f + i * 0.045f)
