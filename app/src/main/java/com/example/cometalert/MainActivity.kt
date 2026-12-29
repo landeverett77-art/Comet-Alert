@@ -253,7 +253,7 @@ class MainActivity : Activity() {
             )
         }
         lateinit var frequencyDial: FrequencyDialView
-        frequencyDial = FrequencyDialView(this, 2273) { progress ->
+        frequencyDial = FrequencyDialView(this, initialProgress = 2273, initiallyLocked = true) { progress ->
             val range = bandRangeHz() ?: return@FrequencyDialView
             val span = range.second - range.first
             val stepHz = when (selectedBand) {
@@ -287,8 +287,9 @@ class MainActivity : Activity() {
                         tunedFrequencyHz = 27_065_000L
                         selectedChannelLabel = "CH 09"
                         bandDial.setSelectedBand("AM")
-                        frequencyDial.setProgress(0)
-                        bandView.text = "CB CHANNEL 9 • 27.065 MHz • AM"
+                        frequencyDial.setProgress(2273)
+                        frequencyDial.setLocked(true)
+                        bandView.text = "EMERGENCY PRESET • CB CH 09 • 27.065 MHz • AM"
                     } else {
                         selectedChannelLabel = null
                         detailView.text = "MODULATION PROFILE: " + mode +
@@ -332,17 +333,19 @@ class MainActivity : Activity() {
                     selectedModulation = "AM"
                     tunedFrequencyHz = 27_065_000L
                     selectedChannelLabel = "CH 09"
-                    bandView.text = "CB CHANNEL 9 • 27.065 MHz • AM"
+                    frequencyDial.setLocked(true)
+                    bandView.text = "EMERGENCY PRESET • CB CH 09 • 27.065 MHz • AM"
                 }
                 "FM" -> {
                     selectedModulation = "FM"
+                    frequencyDial.setLocked(false)
                     tunedFrequencyHz = 99_500_000L
                     bandView.text = "FM BROADCAST • 76–108 MHz"
                 }
-                "RF" -> bandView.text = "RF • GENERAL RADIO MONITORING"
-                "UHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 433_920_000L; bandView.text = "UHF • 300 MHz–3 GHz" }
-                "VHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 145_500_000L; bandView.text = "VHF • 30–300 MHz" }
-                "HF" -> { selectedModulation = "AM"; tunedFrequencyHz = 14_200_000L; bandView.text = "HF • 3–30 MHz" }
+                "RF" -> { frequencyDial.setLocked(false); bandView.text = "RF • GENERAL RADIO MONITORING" }
+                "UHF" -> { frequencyDial.setLocked(false); selectedModulation = "NBFM"; tunedFrequencyHz = 433_920_000L; bandView.text = "UHF • 300 MHz–3 GHz" }
+                "VHF" -> { frequencyDial.setLocked(false); selectedModulation = "NBFM"; tunedFrequencyHz = 145_500_000L; bandView.text = "VHF • 30–300 MHz" }
+                "HF" -> { frequencyDial.setLocked(false); selectedModulation = "AM"; tunedFrequencyHz = 14_200_000L; bandView.text = "HF • 3–30 MHz" }
             }
             val range = bandRangeHz()
             if (range != null) {
