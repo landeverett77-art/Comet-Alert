@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
+import com.example.cometalert.scanner.favorites.SdsFavoritesFile
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
@@ -65,6 +67,10 @@ class ScannerActivity : Activity() {
             addView(hostInput)
             addView(actionButton("CONNECT SDS200 ON PRIVATE LAN") { controller.connectSds200Lan(hostInput.text.toString()) })
             addView(actionButton("REFRESH STATUS") { controller.refresh() })
+            addView(actionButton("BATTERY / CHARGE STATUS") { controller.getBattery() })
+            addView(actionButton("LOAD FAVORITES LIST (GLT)") { controller.requestFavorites() })
+            addView(actionButton("QUERY WATERFALL STATUS") { controller.requestWaterfallStatus() })
+            addView(actionButton("IMPORT LOCAL .HPD (READ-ONLY)") { openFavoritesFile() })
             addView(actionButton("HOLD / RESUME") { controller.hold() })
             addView(actionButton("PREVIOUS CHANNEL") { controller.previousChannel() })
             addView(actionButton("NEXT CHANNEL") { controller.nextChannel() })
@@ -80,6 +86,30 @@ class ScannerActivity : Activity() {
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         setOnClickListener { try { action() } catch (t: Throwable) { status.text = t.message ?: "Scanner action failed" } }
+    }
+
+    private fun openFavoritesFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "text/plain"))
+        }
+        startActivityForResult(intent, REQUEST_FAVORITES)
+    }
+
+    @Deprecated("Legacy activity result API retained for minSdk compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_FAVORITES || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Unable to read selected file.")
+            val parsed = SdsFavoritesFile.parse(bytes)
+            status.text = "LOCAL FAVORITES LOADED • " + parsed.records.size + " records • READ ONLY"
+            details.text = "Local .hpd snapshot loaded. Source records are preserved; no scanner storage was changed."
+        } catch (t: Throwable) {
+            status.text = "FAVORITES IMPORT ERROR • " + (t.message ?: "Invalid file")
+        }
     }
 
     private fun requestUsbConnection() {
@@ -109,5 +139,8 @@ class ScannerActivity : Activity() {
         super.onDestroy()
     }
 
-    private companion object { const val ACTION_USB_PERMISSION = "com.example.cometalert.USB_PERMISSION" }
+    private companion object {
+        const val ACTION_USB_PERMISSION = "com.example.cometalert.USB_PERMISSION"
+        const val REQUEST_FAVORITES = 4102
+    }
 }
