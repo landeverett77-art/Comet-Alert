@@ -247,7 +247,7 @@ class MainActivity : Activity() {
             else -> null
         }
         fun refreshTuningReadout() {
-            val displayFrequency = if (selectedBand == "PoE" || selectedBand == "DOC") {
+            val displayFrequency = if (selectedBand == "PoE") {
                 selectedBand
             } else String.format(java.util.Locale.US, "%.3f", tunedFrequencyHz / 1_000_000.0)
             radioDisplay.setReadout(
@@ -345,8 +345,6 @@ class MainActivity : Activity() {
                 "UHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 433_920_000L; bandView.text = "UHF • 300 MHz–3 GHz" }
                 "VHF" -> { selectedModulation = "NBFM"; tunedFrequencyHz = 145_500_000L; bandView.text = "VHF • 30–300 MHz" }
                 "HF" -> { selectedModulation = "AM"; tunedFrequencyHz = 14_200_000L; bandView.text = "HF • 3–30 MHz" }
-                "PoE" -> { selectedModulation = "DATA"; bandView.text = "PoE • POWER OVER ETHERNET TELEMETRY" }
-                "DOC" -> { selectedModulation = "DATA"; bandView.text = "DOC • DOCUMENT / STATUS VIEW" }
             }
             val range = bandRangeHz()
             if (range != null) {
@@ -381,7 +379,7 @@ class MainActivity : Activity() {
             addView(squelchSlider)
             addView(gainSlider)
             addView(TextView(this@MainActivity).apply {
-                text = "Left: turn and click to select AM / FM / RF / UHF / VHF / HF / PoE / DOC. Right: turn to tune; click to lock or unlock tuning."
+                text = "Left: turn and click to select AM / FM / RF / UHF / VHF / HF. Right: turn to tune; click to lock or unlock tuning."
                 textSize = 11f
                 setTextColor(0xFFFFD18A.toInt())
                 setPadding(4, 8, 4, 4)
@@ -489,6 +487,13 @@ class MainActivity : Activity() {
                         "\nTracked advertisements: " + targets.size +
                         "\nSelected category: " + selectedBand +
                         "\nBearing: unavailable from BLE RSSI"
+                }
+            ),
+            listOf(
+                tile("PoE", "Power telemetry") {
+                    detailView.text = """PoE MONITORING
+Status: NO VERIFIED PoE TELEMETRY SOURCE CONNECTED
+Connect a supported managed switch or powered-device telemetry source to display port power, voltage, draw, and fault state. Network connectivity alone is not PoE proof."""
                 }
             )
         )
