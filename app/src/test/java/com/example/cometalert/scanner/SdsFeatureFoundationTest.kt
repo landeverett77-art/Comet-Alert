@@ -105,7 +105,7 @@ class SdsFeatureFoundationTest {
 
     @Test fun udpLineReassemblerJoinsLargeSpectrumDatagramsAndDropsExpiredPartial() {
         val reassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350)
-        val sweep = "GWF," + (0 until 240).joinToString(",") { (it * 100).toString() } + "\r"
+        val sweep = "GWF," + (0 until 240).joinToString(",") { (it * 100).toString(16) } + "\r"
         assertTrue(sweep.length > 1400)
         assertTrue(reassembler.feed(sweep.substring(0, 900), 100).isEmpty())
         val complete = reassembler.feed(sweep.substring(900), 120)
