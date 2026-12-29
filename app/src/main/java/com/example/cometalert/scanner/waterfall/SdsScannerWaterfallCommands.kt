@@ -12,6 +12,7 @@ data class VerifiedWaterfallProtocolProfile(
     val model: SdsModel,
     val paidWaterfallKeyActive: Boolean,
     val evidenceReference: String,
+    val firmwareVersion: String,
     val enterCommand: String,
     val exitCommand: String,
     val statusCommand: String,
@@ -28,6 +29,7 @@ data class VerifiedWaterfallProtocolProfile(
         require(model != SdsModel.UNKNOWN) { "Waterfall profile must name a supported scanner model." }
         check(paidWaterfallKeyActive) { "Waterfall upgrade key is not verified as active on this scanner." }
         check(evidenceReference.isNotBlank()) { "Waterfall profile requires a raw trace evidence reference." }
+        check(firmwareVersion.isNotBlank()) { "Waterfall profile requires an exact scanner firmware version." }
         (listOf(enterCommand, exitCommand, statusCommand, frameRequestCommand) + startPublicationCommands + stopPublicationCommands).forEach {
             require(it.matches(Regex("[A-Z]{3}(,[A-Z0-9._-]+)*"))) { "Invalid verified Waterfall command." }
         }
@@ -45,6 +47,7 @@ class SdsScannerWaterfallCommands(
         verified.requireVerified()
         val state = controller.currentState()
         check(state.model == verified.model.name) { "Waterfall profile does not match the connected scanner." }
+        check(state.firmware == verified.firmwareVersion) { "Connected scanner firmware does not match the firmware captured in the verified profile." }
         SdsModelCapabilities.forModel(verified.model).requireWaterfall(state.firmware)
         return verified
     }
