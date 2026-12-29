@@ -63,7 +63,7 @@ class ScannerActivity : Activity() {
         controller.setListener(object : SdsScannerController.Listener {
             override fun onState(state: SdsScannerController.State) = runOnUiThread {
                 status.text = if (state.connected) "CONNECTED • ${state.model ?: "DETECTING MODEL"}" else "DISCONNECTED"
-                details.text = "Endpoint: ${state.endpoint ?: "—"}\nFirmware: ${state.firmware ?: "—"}\nVolume: ${state.volume ?: "—"}\nSquelch: ${state.squelch ?: "—"}\nBattery: ${state.batteryTelemetry ?: "Unavailable"}\nFavorites records: ${state.favoritesRecords.size}\nWaterfall mode: ${state.waterfallMode ?: "Not queried"}\nStatus: ${state.status ?: "Awaiting scanner response"}"
+                details.text = "Endpoint: ${state.endpoint ?: "—"}\nFirmware: ${state.firmware ?: "—"}\nVolume: ${state.volume ?: "—"}\nSquelch: ${state.squelch ?: "—"}\nBattery: ${state.batteryTelemetry ?: "Unavailable"}\nFavorites records: ${state.favoritesRecords.size}\nWaterfall mode: ${state.waterfallMode ?: "Not queried"}\nWaterfall frames: ${state.waterfallFrameCount}\nStatus: ${state.status ?: "Awaiting scanner response"}"
             }
             override fun onLine(line: String) = runOnUiThread { details.append("\n> $line") }
             override fun onError(message: String) = runOnUiThread { status.text = "SCANNER • $message" }
@@ -93,6 +93,8 @@ class ScannerActivity : Activity() {
             addView(actionButton("BATTERY / CHARGE STATUS") { controller.getBattery() })
             addView(actionButton("LOAD FAVORITES LIST (GLT)") { controller.requestFavorites() })
             addView(actionButton("QUERY WATERFALL STATUS") { controller.requestWaterfallStatus() })
+            addView(actionButton("START WATERFALL PUBLICATION") { controller.setWaterfallPublication(true) })
+            addView(actionButton("STOP WATERFALL PUBLICATION") { controller.setWaterfallPublication(false) })
             addView(actionButton("IMPORT LOCAL .HPD (READ-ONLY)") { openFavoritesFile() })
             addView(actionButton("HOLD / RESUME") { controller.hold() })
             addView(actionButton("PREVIOUS CHANNEL") { controller.previousChannel() })
