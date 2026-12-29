@@ -231,6 +231,131 @@ class MainActivity : Activity() {
             }
         }
 
+        var tunedFrequencyHz = 145_500_000L
+        var selectedModulation = "FM"
+        var fineTuneKhz = 0
+        var squelchLevel = 4
+        var receiverGain = 50
+        val tuningReadout = TextView(this).apply {
+            text = "TUNING • 145.500 MHz • FM"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF67E8F9.toInt())
+            setPadding(8, 12, 8, 8)
+        }
+        fun bandRangeHz(): Pair<Long, Long>? = when (selectedBand) {
+            "HF" -> 3_000_000L to 30_000_000L
+            "VHF" -> 30_000_000L to 300_000_000L
+            "UHF" -> 300_000_000L to 3_000_000_000L
+            "FM" -> 88_000_000L to 108_000_000L
+            else -> null
+        }
+        fun frequencyText(hz: Long): String = String.format(java.util.Locale.US, "%.3f MHz", hz / 1_000_000.0)
+        fun refreshTuningReadout() {
+            val range = bandRangeHz()
+            val status = if (range == null) "RF • RANGE REQUIRES RECEIVER PROFILE" else selectedModulation
+            tuningReadout.text = "TUNING • " + frequencyText(tunedFrequencyHz + fineTuneKhz * 1000L) +
+                " • " + status + " • " + selectedBand
+        }
+        val frequencyDial = SeekBar(this).apply {
+            max = 1000
+            progress = 400
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val range = bandRangeHz() ?: return
+                    tunedFrequencyHz = range.first + ((range.second - range.first) * progress / 1000L)
+                    refreshTuningReadout()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        val fineTuneSlider = SeekBar(this).apply {
+            max = 200
+            progress = 100
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    fineTuneKhz = progress - 100
+                    refreshTuningReadout()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        val modulationRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("AM", "FM", "USB", "LSB", "CW", "RAW").forEach { mode ->
+            modulationRow.addView(Button(this).apply {
+                text = mode
+                minWidth = 0
+                setPadding(3, 3, 3, 3)
+                setOnClickListener {
+                    selectedModulation = mode
+                    refreshTuningReadout()
+                    detailView.text = "MODULATION PROFILE: " + mode +
+                        " • queued as a UI setting; receiver hardware integration required."
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        fun settingSlider(label: String, initial: Int, onValue: (Int) -> Unit): LinearLayout {
+            val valueLabel = TextView(this).apply {
+                text = "$label: $initial"
+                setTextColor(0xFFB9E8FF.toInt())
+                textSize = 12f
+            }
+            val slider = SeekBar(this).apply {
+                max = 100
+                progress = initial
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        valueLabel.text = "$label: $progress"
+                        onValue(progress)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(valueLabel)
+                addView(slider)
+            }
+        }
+        val squelchSlider = settingSlider("SQUELCH", squelchLevel * 10) { squelchLevel = it / 10 }
+        val gainSlider = settingSlider("RECEIVER GAIN", receiverGain) { receiverGain = it }
+        val tuningPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(0xFF081A30.toInt())
+            addView(TextView(this@MainActivity).apply {
+                text = "RADIO TUNING • FREQUENCY / MODULATION"
+                setTextColor(0xFF67E8F9.toInt())
+                textSize = 14f
+            })
+            addView(tuningReadout)
+            addView(TextView(this@MainActivity).apply {
+                text = "FREQUENCY DIAL"
+                setTextColor(0xFFB9E8FF.toInt())
+            })
+            addView(frequencyDial)
+            addView(TextView(this@MainActivity).apply {
+                text = "FINE TUNE • ±100 kHz"
+                setTextColor(0xFFB9E8FF.toInt())
+            })
+            addView(fineTuneSlider)
+            addView(modulationRow)
+            addView(squelchSlider)
+            addView(gainSlider)
+            addView(TextView(this@MainActivity).apply {
+                text = "Controls currently stage receiver settings only; a compatible SDR/radio backend is required to apply tuning, demodulation, gain, and squelch to hardware."
+                textSize = 11f
+                setTextColor(0xFFFFD18A.toInt())
+                setPadding(4, 8, 4, 4)
+            })
+        }
+
         val bandButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -243,6 +368,20 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     selectedBand = band
                     bandView.text = "MONITOR CATEGORY: " + selectedBand + " • read-only"
+                    val range = bandRangeHz()
+                    if (range != null) {
+                        tunedFrequencyHz = when (band) {
+                            "HF" -> 14_200_000L
+                            "VHF" -> 145_500_000L
+                            "UHF" -> 433_920_000L
+                            "FM" -> 99_500_000L
+                            else -> range.first
+                        }.coerceIn(range.first, range.second)
+                        frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) / (range.second - range.first)).toInt()
+                    }
+                    fineTuneSlider.progress = 100
+                    fineTuneKhz = 0
+                    refreshTuningReadout()
                     updateControls()
                 }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -279,10 +418,90 @@ class MainActivity : Activity() {
             }
         }
 
+        val brandHeader = CometHeaderView(this)
+
+        fun tile(label: String, subtitle: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label + "\n" + subtitle
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFE0F2FE.toInt())
+                setPadding(6, 12, 6, 12)
+                setBackgroundColor(0xFF102A4C.toInt())
+                setOnClickListener { action() }
+            }
+
+        val launcher = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val launcherRows = listOf(
+            listOf(
+                tile("RECEIVE", "BLE listen") {
+                    if (scanningPaused) { scanningPaused = false; beginMonitoringIfAllowed() }
+                    statusView.text = if (scanActive) "RECEIVE • SCANNING" else "RECEIVE • WAITING FOR PERMISSIONS"
+                    updateControls()
+                },
+                tile("SEARCH", "Nearby devices") {
+                    val found = targets.values.sortedBy { it.meters }
+                    detailView.text = if (found.isEmpty()) "SEARCH • No BLE advertisements detected yet."
+                    else found.take(12).joinToString("\n") { it.name + " • " + it.rssi + " dBm • ~" + it.meters.toInt() + " m" }
+                },
+                tile("SCANNER", "Pause / resume") { pauseButton.performClick() },
+                tile("MAP", "Street / Earth") { mapModeButton.performClick() }
+            ),
+            listOf(
+                tile("CAPTURE", "Status snapshot") {
+                    val closest = closestTarget()?.value
+                    detailView.text = "CAPTURED STATUS • " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()) +
+                        "\nStation: " + if (stationEnabled) "ON" else "OFF" +
+                        "\nBLE: " + if (scanActive) "SCANNING" else "STOPPED" +
+                        "\nTargets: " + targets.size +
+                        "\nClosest: " + (closest?.let { it.name + " ~" + it.meters.toInt() + " m" } ?: "none")
+                },
+                tile("UTILITIES", "Permissions") {
+                    val checks = listOf(
+                        "Fine location" to Manifest.permission.ACCESS_FINE_LOCATION,
+                        "Coarse location" to Manifest.permission.ACCESS_COARSE_LOCATION,
+                        "Bluetooth scan" to Manifest.permission.BLUETOOTH_SCAN,
+                        "Bluetooth connect" to Manifest.permission.BLUETOOTH_CONNECT,
+                        "Notifications" to Manifest.permission.POST_NOTIFICATIONS
+                    )
+                    detailView.text = checks.joinToString("\n") { (label, permission) ->
+                        val available = Build.VERSION.SDK_INT < 31 && permission.startsWith("android.permission.BLUETOOTH") ||
+                            Build.VERSION.SDK_INT < 33 && permission == Manifest.permission.POST_NOTIFICATIONS ||
+                            ContextCompat.checkSelfPermission(this@MainActivity, permission) == PackageManager.PERMISSION_GRANTED
+                        label + ": " + if (available) "GRANTED / NOT REQUIRED" else "NOT GRANTED"
+                    }
+                    if (!hasRequiredPermissions()) requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
+                    else requestNotificationPermissionIfNeeded()
+                },
+                tile("SETTINGS", "Map mode") { mapModeButton.performClick() },
+                tile("DEBUG", "Scanner stats") {
+                    detailView.text = "DIAGNOSTICS\nBLE active: " + scanActive +
+                        "\nStation enabled: " + stationEnabled +
+                        "\nPaused: " + scanningPaused +
+                        "\nTracked advertisements: " + targets.size +
+                        "\nSelected category: " + selectedBand +
+                        "\nBearing: unavailable from BLE RSSI"
+                }
+            )
+        )
+        launcherRows.forEach { rowItems ->
+            launcher.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                rowItems.forEach { item ->
+                    addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        setMargins(4, 4, 4, 4)
+                    })
+                }
+            })
+        }
+
         val scannerButton = Button(this).apply {
             text = "SCANNER / SDS CONTROL"
-            setOnClickListener { startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java)) }
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java))
+            }
         }
+
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
@@ -293,7 +512,8 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
-            addView(radarView, LinearLayout.LayoutParams(-1, 150))
+            addView(brandHeader, LinearLayout.LayoutParams(-1, 96))
+            addView(radarView, LinearLayout.LayoutParams(-1, 280))
             addView(statusView)
             addView(detailView)
             addView(monitorView)
@@ -304,6 +524,8 @@ class MainActivity : Activity() {
             addView(mapModeButton)
             addView(bandView)
             addView(bandButtons)
+            addView(tuningPanel)
+            addView(launcher)
             addView(controls)
         }
         val root = LinearLayout(this).apply {
@@ -679,7 +901,7 @@ class MainActivity : Activity() {
 }
 
 
-/** Visual range sweep only; BLE advertisements do not provide a bearing. */
+/** Animated search display. BLE RSSI provides range estimates, never a true bearing. */
 private class RadarView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var sweepAngle = 0f
@@ -689,60 +911,147 @@ private class RadarView(context: Context) : View(context) {
     fun update(distanceMeters: Double?, thresholdMeters: Double) {
         rangeMeters = distanceMeters
         alertRange = thresholdMeters
-        sweepAngle = (sweepAngle + 24f) % 360f
+        sweepAngle = (sweepAngle + 7f) % 360f
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val radius = (minOf(width, height) * 0.40f).coerceAtLeast(20f)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawColor(Color.rgb(2, 12, 30))
+        val cx = w * 0.5f
+        val cy = h * 0.53f
+        val radius = minOf(w * 0.34f, h * 0.39f).coerceAtLeast(30f)
         val bounds = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(5, 35, 68)
+        canvas.drawCircle(cx, cy, radius, paint)
+
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f
-        paint.color = Color.rgb(34, 211, 238)
+        paint.strokeWidth = 1.2f
+        paint.color = Color.argb(100, 36, 160, 220)
         for (fraction in listOf(0.25f, 0.5f, 0.75f, 1f)) {
             canvas.drawCircle(cx, cy, radius * fraction, paint)
         }
-        canvas.drawLine(cx - radius, cy, cx + radius, cy, paint)
-        canvas.drawLine(cx, cy - radius, cx, cy + radius, paint)
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians((degree - 90).toDouble())
+            val inner = if (degree % 45 == 0) radius * 1.02f else radius * 1.07f
+            val outer = radius * if (degree % 45 == 0) 1.13f else 1.10f
+            paint.strokeWidth = if (degree % 45 == 0) 2.2f else 1f
+            paint.color = if (degree % 45 == 0) Color.rgb(35, 145, 230) else Color.rgb(22, 82, 125)
+            canvas.drawLine(
+                cx + kotlin.math.cos(a).toFloat() * inner,
+                cy + kotlin.math.sin(a).toFloat() * inner,
+                cx + kotlin.math.cos(a).toFloat() * outer,
+                cy + kotlin.math.sin(a).toFloat() * outer,
+                paint
+            )
+        }
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians((degree - 90).toDouble())
+            val tx = cx + kotlin.math.cos(a).toFloat() * radius * 1.23f
+            val ty = cy + kotlin.math.sin(a).toFloat() * radius * 1.23f
+            paint.style = Paint.Style.FILL
+            paint.textSize = if (degree % 45 == 0) 10f else 8f
+            paint.textAlign = Paint.Align.CENTER
+            paint.color = Color.rgb(65, 160, 215)
+            if (degree % 45 == 0) canvas.drawText(degree.toString(), tx, ty + 3f, paint)
+        }
 
-        val beam = Path().apply {
+        paint.strokeWidth = 0.8f
+        paint.color = Color.argb(65, 80, 170, 220)
+        for (degree in 0 until 360 step 15) {
+            val a = Math.toRadians(degree.toDouble())
+            canvas.drawLine(cx, cy,
+                cx + kotlin.math.cos(a).toFloat() * radius,
+                cy + kotlin.math.sin(a).toFloat() * radius, paint)
+        }
+
+        val sweep = Path().apply {
             moveTo(cx, cy)
-            arcTo(bounds, sweepAngle - 18f, 36f)
+            arcTo(bounds, sweepAngle - 32f, 32f)
             close()
         }
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(62, 34, 211, 238)
-        canvas.drawPath(beam, paint)
-
-        val radians = Math.toRadians(sweepAngle.toDouble())
-        paint.color = Color.rgb(103, 232, 249)
-        paint.strokeWidth = 3f
-        canvas.drawLine(
-            cx, cy,
-            cx + kotlin.math.cos(radians).toFloat() * radius,
-            cy + kotlin.math.sin(radians).toFloat() * radius,
-            paint
-        )
-        paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
-        canvas.drawCircle(cx, cy, 5f, paint)
+        paint.color = Color.argb(90, 0, 210, 255)
+        canvas.drawPath(sweep, paint)
+        val a = Math.toRadians((sweepAngle - 90f).toDouble())
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3.5f
+        paint.color = Color.rgb(55, 225, 255)
+        canvas.drawLine(cx, cy,
+            cx + kotlin.math.cos(a).toFloat() * radius,
+            cy + kotlin.math.sin(a).toFloat() * radius, paint)
 
         val target = rangeMeters
-        paint.color = when {
-            target == null -> Color.rgb(100, 116, 139)
-            target < alertRange -> Color.rgb(239, 68, 68)
-            target < 50.0 -> Color.rgb(245, 158, 11)
-            else -> Color.rgb(34, 211, 238)
+        if (target != null) {
+            // A concentric range ring communicates distance without inventing a target bearing.
+            val ringPosition = (target / 250.0).coerceIn(0.08, 1.0).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3f
+            paint.color = when {
+                target < alertRange -> Color.rgb(255, 75, 85)
+                target < 50.0 -> Color.rgb(255, 190, 65)
+                else -> Color.rgb(90, 225, 255)
+            }
+            canvas.drawCircle(cx, cy, radius * ringPosition, paint)
         }
-        canvas.drawCircle(width - 20f, height - 18f, 7f, paint)
 
-        paint.color = Color.rgb(103, 232, 249)
-        paint.textSize = 11f
         paint.style = Paint.Style.FILL
-        canvas.drawText("PROXIMITY SWEEP • RANGE ONLY", 12f, height - 8f, paint)
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = 10f
+        paint.color = Color.rgb(90, 190, 235)
+        canvas.drawText("SEARCH RADAR • 360°", 12f, 18f, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        canvas.drawText(target?.let { "RSSI RANGE ~${it.toInt()} m" } ?: "SCANNING • RX", w - 12f, 18f, paint)
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 9f
+        paint.color = Color.rgb(115, 180, 215)
+        canvas.drawText("SIGNAL RANGE ONLY • BEARING UNAVAILABLE", cx, h - 8f, paint)
+        paint.color = Color.rgb(100, 240, 255)
+        canvas.drawCircle(cx, cy, 4.5f, paint)
+    }
+}
+
+
+/** Original comet/starfield artwork rendered natively for a crisp, scalable dashboard header. */
+private class CometHeaderView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawColor(Color.rgb(3, 8, 22))
+        paint.style = Paint.Style.FILL
+        for (i in 0 until 72) {
+            val x = ((i * 73) % 997) / 997f * w
+            val y = ((i * 47) % 89) / 89f * h
+            paint.color = Color.argb(90 + (i % 4) * 35, 190, 215, 245)
+            canvas.drawCircle(x, y, if (i % 9 == 0) 1.7f else 0.8f, paint)
+        }
+        val cometX = w * 0.28f
+        val cometY = h * 0.54f
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 15f
+        paint.shader = android.graphics.LinearGradient(
+            cometX, cometY, w * 0.62f, h * 0.08f,
+            intArrayOf(Color.argb(0, 70, 230, 205), Color.argb(130, 75, 205, 255), Color.argb(0, 230, 160, 205)),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawLine(cometX, cometY, w * 0.62f, h * 0.08f, paint)
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(190, 255, 245)
+        canvas.drawCircle(cometX, cometY, 5f, paint)
+        paint.color = Color.rgb(105, 235, 255)
+        paint.textSize = 19f
+        paint.typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+        canvas.drawText("COMET ALERT", 16f, h - 15f, paint)
+        paint.textSize = 9f
+        paint.color = Color.rgb(125, 195, 230)
+        canvas.drawText("FIELD MONITORING  •  SEARCH / RECEIVE / PROXIMITY", 150f, h - 17f, paint)
     }
 }
