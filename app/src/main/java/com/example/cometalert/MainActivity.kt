@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var detailView: TextView
     private lateinit var bandView: TextView
+    private lateinit var monitorView: TextView
     private lateinit var stationButton: Button
     private lateinit var pauseButton: Button
     private lateinit var holdButton: Button
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
     private var locationMarker: Marker? = null
+    private var cameraMonitor: CameraMonitor? = null
     private var pinnedAddress: String? = null
     private var selectedBand = "RF"
     private var stationEnabled = true
@@ -130,7 +132,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFE2E8F0.toInt())
             setPadding(16, 8, 16, 8)
         }
-        bandView = TextView(this).apply {
+        monitorView = TextView(this).apply {\n            text = "FSET PAGE • WEBSITE MONITOR STARTING"\n            textSize = 12f\n            setTextColor(0xFF93C5FD.toInt())\n            setPadding(12, 8, 12, 8)\n        }\n        bandView = TextView(this).apply {
             text = "MONITOR CATEGORY: RF • read-only"
             textSize = 12f
             setTextColor(0xFF93C5FD.toInt())
@@ -196,6 +198,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF0F172A.toInt())
             addView(statusView)
             addView(detailView)
+            addView(monitorView)
             addView(bandView)
             addView(bandButtons)
             addView(controls)
@@ -252,20 +255,20 @@ class MainActivity : Activity() {
         super.onResume()
         map.onResume()
         activityVisible = true
-        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
+        startCameraMonitor()\n        if (hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
         ui.post(refreshRunnable)
     }
 
     override fun onPause() {
         activityVisible = false
-        stopMonitoringResources()
+        cameraMonitor?.stop()\n        stopMonitoringResources()
         map.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
-        stopMonitoringResources()
+        cameraMonitor?.stop()\n        cameraMonitor = null\n        stopMonitoringResources()
         ui.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -427,16 +430,34 @@ class MainActivity : Activity() {
         holdButton.isEnabled = targets.isNotEmpty() || pinnedAddress != null
     }
 
+    private fun startCameraMonitor() {
+        if (cameraMonitor != null) return
+        monitorView.text = "FSET PAGE • CHECKING https://fset.inc"
+        cameraMonitor = CameraMonitor { targetName, reason ->
+            triggerProximityAlert("Camera Alert: " + targetName + " is " + reason)
+        }.also { it.start(intervalMs = 60_000L) }
+    }
+
+    private fun triggerProximityAlert(message: String) {
+        monitorView.text = message
+        vibrate()
+        postNotification("Comet Alert • Website status", message)
+    }
+
     private fun alertNewTarget(name: String, distance: Double) {
         if (isFinishing || isDestroyed) return
         vibrate()
+        postNotification("Comet Alert • BLE signal detected", name + " • estimated range " + distance.toInt() + " m")
+    }
+
+    private fun postNotification(title: String, message: String) {
         if (Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Comet Alert • BLE signal detected")
-                .setContentText(name + " • estimated range " + distance.toInt() + " m")
+                .setContentTitle(title)
+                .setContentText(message)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .build()
