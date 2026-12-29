@@ -70,13 +70,14 @@ class SdsFeatureFoundationTest {
     }
 
     @Test fun gwfParserRequiresExactly240IntegerBins() {
-        val line = "GWF," + (0 until 240).joinToString(",") { it.toString() } + ","
+        val line = "GWF," + (0 until 240).joinToString(",") { it.toString(16) } + ","
         val frame = SdsGwfFrameParser.parse(line)
         assertNotNull(frame)
         assertEquals(240, frame!!.bins.size)
         assertEquals(239, frame.bins.last())
         assertNull(SdsGwfFrameParser.parse("GWF,1,2,3"))
-        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString() }))
+        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString(16) }))
+        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString(16) } + ",xyz"))
     }
 
     @Test fun wavRecorderWritesValidPcmHeaderAndPayload() {
