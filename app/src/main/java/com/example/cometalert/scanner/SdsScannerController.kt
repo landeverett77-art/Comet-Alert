@@ -11,6 +11,8 @@ import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import com.example.cometalert.scanner.protocol.SdsXmlResponseAssembler
+import com.example.cometalert.scanner.protocol.SdsUdpXmlFragmentReassembler
+import com.example.cometalert.scanner.protocol.SdsUdpLineFragmentReassembler
 import com.example.cometalert.scanner.protocol.SdsScannerInfo
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
@@ -23,6 +25,12 @@ import com.example.cometalert.scanner.waterfall.SdsGwfFrameParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
 class SdsScannerController(private val context: Context) : Closeable {
@@ -45,9 +53,18 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Volatile private var reader: Thread? = null
     private val line = StringBuilder()
     private val xmlAssembler = SdsXmlResponseAssembler()
-    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(extraBufferCapacity = 8)
+    private val udpXmlReassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350L)
+    private val udpLineReassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350L)
+    private val waterfallOutput = MutableSharedFlow<WaterfallFrame>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private data class CommandResponse(val sequence: Long, val line: String)
+    private val commandResponses = MutableSharedFlow<CommandResponse>(replay = 16, extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    @Volatile private var commandResponseSequence = 0L
     val waterfallFrames: SharedFlow<WaterfallFrame> = waterfallOutput.asSharedFlow()
     @Volatile private var capabilities = SdsModelCapabilities.forModel(SdsModel.UNKNOWN)
+    @Volatile private var waterfallBusExclusive = false
+    @Volatile private var telemetryIntervalMs = 500
+    @Volatile private var telemetryEnabled = false
+    @Volatile private var resumeTelemetryAfterWaterfall = false
 
     fun setListener(value: Listener?) { listener = value }
     fun currentState() = state
@@ -97,12 +114,28 @@ class SdsScannerController(private val context: Context) : Closeable {
             state = State(connected = true, endpoint = "${address.trim()}:$udpPort")
             publish()
             startReader("SDS-UDP-reader") {
-                val data = ByteArray(8192)
+                val data = ByteArray(65_507)
                 while (running) {
                     try {
                         val packet = DatagramPacket(data, data.size)
                         socket?.receive(packet)
-                        if (packet.length > 0) consume(packet.data, packet.length)
+                        if (packet.length > 0) {
+                            val fragment = String(packet.data, packet.offset, packet.length, StandardCharsets.US_ASCII)
+                            try {
+                                val assembled = udpXmlReassembler.feed(fragment)
+                                if (assembled == null) {
+                                    udpLineReassembler.feed(fragment).forEach { lineText ->
+                                        val bytes = (lineText + "\r").toByteArray(StandardCharsets.US_ASCII)
+                                        consume(bytes, bytes.size)
+                                    }
+                                } else assembled.forEach { message ->
+                                    val bytes = message.toByteArray(StandardCharsets.US_ASCII)
+                                    consume(bytes, bytes.size)
+                                }
+                            } catch (t: Throwable) {
+                                listener?.onError(t.message ?: "SDS UDP XML reassembly failed.")
+                            }
+                        }
                     } catch (_: java.net.SocketTimeoutException) {
                         // Periodic timeout permits orderly disconnect.
                     }
@@ -112,12 +145,93 @@ class SdsScannerController(private val context: Context) : Closeable {
         } catch (t: Throwable) { fail(t) }
     }
 
-    fun refresh() = enqueue { sendNow("MDL") }
+    fun refresh() = enqueue { check(!waterfallBusExclusive) { "Scanner status polling is suspended during Waterfall." }; sendNow("MDL") }
     fun startLiveTelemetry(intervalMs: Int = 500) {
         require(intervalMs in 100..60_000) { "PSI interval must be between 100 and 60000 ms." }
-        enqueue { sendNow("PSI,$intervalMs") }
+        enqueue { check(!waterfallBusExclusive) { "PSI polling is suspended during Waterfall." }; telemetryIntervalMs = intervalMs; telemetryEnabled = true; sendNow("PSI,$intervalMs") }
     }
-    fun stopLiveTelemetry() = enqueue { sendNow("PSI,0") }
+    fun stopLiveTelemetry() = enqueue { telemetryEnabled = false; sendNow("PSI,0") }
+
+    /** Acquire exclusive scanner command-bus ownership before issuing WTR/WTP or sweep reads. */
+    fun suspendStatusPollingForWaterfall() = enqueue {
+        check(!waterfallBusExclusive) { "Waterfall already owns the scanner command bus." }
+        resumeTelemetryAfterWaterfall = telemetryEnabled
+        waterfallBusExclusive = true
+        sendNow("PSI,0")
+    }
+
+    /** Release exclusive bus ownership and resume the previous PSI interval after scan/hold. */
+    fun restoreStatusPollingAfterWaterfall() = enqueue {
+        waterfallBusExclusive = false
+        if (resumeTelemetryAfterWaterfall) sendNow("PSI,$telemetryIntervalMs")
+        resumeTelemetryAfterWaterfall = false
+    }
+
+    /** Serialize the write and await its matching response or an explicit scanner rejection. */
+    suspend fun executeWaterfallCommand(command: String, timeoutMs: Long = 3_000L): String {
+        require(timeoutMs in 100L..30_000L)
+        val expected = command.substringBefore(',')
+        val previousSequence = commandResponseSequence
+        suspendCancellableCoroutine<Unit> { continuation ->
+            commands.execute {
+                try {
+                    check(state.connected) { "Scanner is not connected." }
+                    check(waterfallBusExclusive) { "Waterfall command requires exclusive scanner bus ownership." }
+                    if (expected == "GST") { state = state.copy(waterfallMode = null); publish() }
+                    sendNow(command)
+                    if (continuation.isActive) continuation.resume(Unit)
+                } catch (t: Throwable) {
+                    if (continuation.isActive) continuation.resumeWithException(t)
+                }
+            }
+        }
+        val response = withTimeout(timeoutMs) {
+            commandResponses.first { it.sequence > previousSequence && responseMatches(it.line, expected) }
+        }.line
+        val fields = response.split(',')
+        if (fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") || fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR")) {
+            throw IllegalStateException("Scanner rejected $expected command: $response")
+        }
+        return response
+    }
+
+    private fun responseMatches(line: String, expected: String): Boolean {
+        val fields = line.split(',')
+        return fields.firstOrNull()?.uppercase() == expected ||
+            fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") ||
+            fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR")
+    }
+    suspend fun acquireWaterfallBus() = suspendCancellableCoroutine<Unit> { continuation ->
+        commands.execute {
+            try {
+                check(state.connected) { "Scanner is not connected." }
+                check(!waterfallBusExclusive) { "Waterfall already owns the scanner command bus." }
+                resumeTelemetryAfterWaterfall = telemetryEnabled
+                waterfallBusExclusive = true
+                sendNow("PSI,0")
+                if (continuation.isActive) continuation.resume(Unit)
+            } catch (t: Throwable) {
+                waterfallBusExclusive = false
+                resumeTelemetryAfterWaterfall = false
+                if (continuation.isActive) continuation.resumeWithException(t)
+            }
+        }
+    }
+
+    suspend fun releaseWaterfallBus() = suspendCancellableCoroutine<Unit> { continuation ->
+        commands.execute {
+            try {
+                waterfallBusExclusive = false
+                if (resumeTelemetryAfterWaterfall) sendNow("PSI,$telemetryIntervalMs")
+                resumeTelemetryAfterWaterfall = false
+                if (continuation.isActive) continuation.resume(Unit)
+            } catch (t: Throwable) {
+                if (continuation.isActive) continuation.resumeWithException(t)
+            }
+        }
+    }
+
+    fun isWaterfallBusExclusive(): Boolean = waterfallBusExclusive
     fun setVolume(value: Int) {
         val range = capabilities.volumeRange ?: error("Identify scanner model with MDL before setting volume.")
         require(value in range) { "Volume is outside the supported range $range for ${capabilities.model}." }
@@ -128,22 +242,16 @@ class SdsScannerController(private val context: Context) : Closeable {
         require(value in range) { "Squelch is outside the supported range $range for ${capabilities.model}." }
         enqueue { sendNow("SQL,$value") }
     }
-    fun getBattery() = enqueue { when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
+    fun getBattery() = enqueue { check(!waterfallBusExclusive) { "Battery/status queries are suspended during Waterfall." }; when (capabilities.model) { SdsModel.SDS100 -> sendNow("GSI"); SdsModel.SDS150 -> sendNow("GCS"); SdsModel.SDS200 -> error("SDS200 does not support handheld battery telemetry."); else -> error("Identify scanner model before battery query.") } }
     fun requestFavorites() = enqueue { sendNow("GLT,FL") }
-    fun requestWaterfallStatus() = enqueue { capabilities.requireWaterfall(state.firmware); sendNow("GST") }
-    fun setWaterfallPublication(enabled: Boolean) = enqueue {
-        capabilities.requireWaterfall(state.firmware)
-        if (enabled) check(state.waterfallMode == "1") { "GST must report Waterfall mode active (1) before enabling spectrum publication." }
-        val stateToken = if (enabled) "ON" else "OFF"
-        sendNow("PWF,1,$stateToken")
-        sendNow("GWF,1,$stateToken")
-    }
+    fun requestWaterfallStatus() = enqueue { error("Waterfall status commands are locked until a verified per-model protocol profile and paid-key state are available.") }
+    fun setWaterfallPublication(enabled: Boolean) = enqueue { error("Waterfall publication commands are locked until a verified per-model protocol profile and paid-key state are available.") }
     fun hold() = enqueue { sendNow("HLD") }
     fun nextChannel() = enqueue { sendNow("NXT") }
     fun previousChannel() = enqueue { sendNow("PRV") }
 
     private fun enqueue(action: () -> Unit) = commands.execute {
-        try { if (!state.connected) error("Scanner is not connected."); action() }
+        try { if (!state.connected) error("Scanner is not connected."); check(!waterfallBusExclusive) { "Scanner command bus is owned by Waterfall." }; action() }
         catch (t: Throwable) { listener?.onError(t.message ?: t.javaClass.simpleName) }
     }
 
@@ -178,6 +286,8 @@ class SdsScannerController(private val context: Context) : Closeable {
 
     private fun parse(text: String) {
         listener?.onLine(text)
+        commandResponseSequence += 1
+        commandResponses.tryEmit(CommandResponse(commandResponseSequence, text))
         try {
             val document = xmlAssembler.feed(text)
             if (document != null) {
@@ -204,12 +314,14 @@ class SdsScannerController(private val context: Context) : Closeable {
                 if (socket != null && detected != SdsModel.SDS200) { fail(IllegalStateException("Native UDP control is supported only by SDS200.")); return }
                 if (detected == SdsModel.UNKNOWN) { listener?.onError("Unsupported scanner model: " + reported); return }
                 capabilities = SdsModelCapabilities.forModel(detected)
-                listOf("VER", "VOL", "SQL", "STS").forEach(::sendNow)
-                when (detected) {
-                    SdsModel.SDS100 -> sendNow("GSI")
-                    SdsModel.SDS150 -> sendNow("GCS")
-                    SdsModel.SDS200 -> Unit // SDS200 has no handheld battery telemetry.
-                    SdsModel.UNKNOWN -> Unit
+                if (!waterfallBusExclusive) {
+                    listOf("VER", "VOL", "SQL", "STS").forEach(::sendNow)
+                    when (detected) {
+                        SdsModel.SDS100 -> sendNow("GSI")
+                        SdsModel.SDS150 -> sendNow("GCS")
+                        SdsModel.SDS200 -> Unit // SDS200 has no handheld battery telemetry.
+                        SdsModel.UNKNOWN -> Unit
+                    }
                 }
                 state.copy(model = detected.name, batteryTelemetry = null)
             }
@@ -220,10 +332,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
             "GWF" -> {
                 val frame = SdsGwfFrameParser.parse(text)
-                if (frame != null) {
-                    waterfallOutput.tryEmit(frame)
-                    state.copy(waterfallFrameCount = state.waterfallFrameCount + 1, status = "Waterfall frame received • 240 bins")
-                } else state.copy(status = "GWF frame rejected • expected 240 numeric bins")
+                if (frame != null) { val sequence = state.waterfallFrameCount + 1; waterfallOutput.tryEmit(frame.copy(sequence = sequence)); state.copy(waterfallFrameCount = sequence, status = "Waterfall frame received • 240 hexadecimal bins") } else state.copy(status = "GWF frame rejected • expected 240 lowercase hexadecimal bins")
             }
             "PWF" -> state.copy(status = "Waterfall publication response received")
             "GST" -> {
@@ -234,7 +343,7 @@ class SdsScannerController(private val context: Context) : Closeable {
             else -> state
         }
         if (next != state) { state = next; publish() }
-        if (fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR"))
+        if (fields.firstOrNull()?.uppercase() in setOf("ERR", "NG", "ERROR") || fields.getOrNull(1)?.uppercase() in setOf("ERR", "NG", "ERROR"))
             listener?.onError("Scanner rejected command: $text")
     }
 
@@ -258,6 +367,11 @@ class SdsScannerController(private val context: Context) : Closeable {
     }
     @Synchronized private fun closeTransport() {
         running = false
+        waterfallBusExclusive = false
+        telemetryEnabled = false
+        resumeTelemetryAfterWaterfall = false
+        udpXmlReassembler.reset()
+        udpLineReassembler.reset()
         try { serial?.close() } catch (_: Throwable) { }
         serial = null
         try { socket?.close() } catch (_: Throwable) { }

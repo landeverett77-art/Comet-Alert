@@ -13,6 +13,10 @@ import com.example.cometalert.scanner.audio.Sds200RtspAudioSession
 import com.example.cometalert.scanner.audio.SdsWavRecorder
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import com.example.cometalert.scanner.waterfall.SdsWaterfallPipeline
+import com.example.cometalert.scanner.waterfall.SdsScannerWaterfallCommands
+import com.example.cometalert.scanner.waterfall.WaterfallConfiguration
+import com.example.cometalert.scanner.waterfall.WaterfallLifecycleState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +50,12 @@ class ScannerActivity : Activity() {
     private var audioCollector: Job? = null
     private var wavRecorder: SdsWavRecorder? = null
     private var recordingFile: File? = null
+    private var waterfallPipeline: SdsWaterfallPipeline? = null
+    private var waterfallCollector: Job? = null
+    private lateinit var waterfallCenter: EditText
+    private lateinit var waterfallSpan: EditText
+    private lateinit var waterfallStep: EditText
+    private lateinit var waterfallGain: EditText
 
     private val usbPermissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -75,6 +85,10 @@ class ScannerActivity : Activity() {
         status = TextView(this).apply { text = "SCANNER DISCONNECTED"; textSize = 16f; setTextColor(0xFF67E8F9.toInt()); setPadding(12, 12, 12, 12) }
         details = TextView(this).apply { text = "Native SDS scanner control • USB or SDS200 LAN"; setTextColor(0xFFE2E8F0.toInt()); setPadding(12, 8, 12, 8) }
         hostInput = EditText(this).apply { hint = "SDS200 IP address"; setSingleLine(true); setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF94A3B8.toInt()) }
+        waterfallCenter = numericInput("Waterfall center frequency (Hz)", "155000000")
+        waterfallSpan = numericInput("Waterfall span (Hz)", "2000000")
+        waterfallStep = numericInput("Waterfall step (Hz)", "12500")
+        waterfallGain = numericInput("Waterfall gain", "20")
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
@@ -92,9 +106,14 @@ class ScannerActivity : Activity() {
             addView(actionButton("STOP LIVE PSI TELEMETRY") { controller.stopLiveTelemetry() })
             addView(actionButton("BATTERY / CHARGE STATUS") { controller.getBattery() })
             addView(actionButton("LOAD FAVORITES LIST (GLT)") { controller.requestFavorites() })
+            addView(TextView(this@ScannerActivity).apply { text = "LIVE WATERFALL CONFIGURATION"; setTextColor(0xFF67E8F9.toInt()) })
+            addView(waterfallCenter)
+            addView(waterfallSpan)
+            addView(waterfallStep)
+            addView(waterfallGain)
+            addView(actionButton("ENTER / START LIVE WATERFALL") { startWaterfall() })
+            addView(actionButton("EXIT WATERFALL / RESTORE SCAN") { stopWaterfall() })
             addView(actionButton("QUERY WATERFALL STATUS") { controller.requestWaterfallStatus() })
-            addView(actionButton("START WATERFALL PUBLICATION") { controller.setWaterfallPublication(true) })
-            addView(actionButton("STOP WATERFALL PUBLICATION") { controller.setWaterfallPublication(false) })
             addView(actionButton("IMPORT LOCAL .HPD (READ-ONLY)") { openFavoritesFile() })
             addView(actionButton("HOLD / RESUME") { controller.hold() })
             addView(actionButton("PREVIOUS CHANNEL") { controller.previousChannel() })
@@ -111,6 +130,82 @@ class ScannerActivity : Activity() {
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         setOnClickListener { try { action() } catch (t: Throwable) { status.text = t.message ?: "Scanner action failed" } }
+    }
+
+
+    private fun numericInput(hintText: String, initial: String) = EditText(this).apply {
+        hint = hintText
+        setSingleLine(true)
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        setText(initial)
+        setTextColor(0xFFFFFFFF.toInt())
+        setHintTextColor(0xFF94A3B8.toInt())
+    }
+
+    private fun startWaterfall() {
+        if (waterfallPipeline != null) {
+            status.text = "WATERFALL SESSION ALREADY ACTIVE"
+            return
+        }
+        val model = runCatching { SdsModel.valueOf(controller.currentState().model ?: "") }.getOrNull()
+        if (model == null) {
+            status.text = "IDENTIFY THE SCANNER BEFORE STARTING WATERFALL"
+            return
+        }
+        val configuration = runCatching {
+            WaterfallConfiguration(
+                waterfallCenter.text.toString().toLong(),
+                waterfallSpan.text.toString().toLong(),
+                waterfallStep.text.toString().toLong(),
+                waterfallGain.text.toString().toInt()
+            )
+        }.getOrElse {
+            status.text = "WATERFALL CONFIGURATION VALUES MUST BE NUMERIC"
+            return
+        }
+        val pipeline = SdsWaterfallPipeline(
+            SdsModelCapabilities.forModel(model),
+            controller.currentState().firmware,
+            SdsScannerWaterfallCommands(controller),
+            activityScope
+        )
+        waterfallPipeline = pipeline
+        waterfallCollector = activityScope.launch {
+            pipeline.frames.collect { frame ->
+                details.text = "LIVE WATERFALL • ${frame.bins.size} raw hex bins (uncalibrated)\nPeak: ${frame.bins.maxOrNull() ?: "—"} • Min: ${frame.bins.minOrNull() ?: "—"}"
+            }
+        }
+        activityScope.launch {
+            try {
+                pipeline.enter(configuration)
+                status.text = "WATERFALL STREAMING • ${model.name}"
+            } catch (t: Throwable) {
+                waterfallCollector?.cancel()
+                waterfallCollector = null
+                waterfallPipeline = null
+                status.text = "WATERFALL START FAILED • ${t.message ?: "scanner did not confirm mode"}"
+            }
+        }
+    }
+
+    private fun stopWaterfall() {
+        val pipeline = waterfallPipeline
+        if (pipeline == null) {
+            status.text = "NO WATERFALL SESSION IS ACTIVE"
+            return
+        }
+        activityScope.launch {
+            try {
+                pipeline.exit()
+                status.text = "WATERFALL EXITED • SCAN/HOLD RESTORED"
+            } catch (t: Throwable) {
+                status.text = "WATERFALL EXIT ERROR • ${t.message ?: "restore failed"}"
+            } finally {
+                waterfallCollector?.cancel()
+                waterfallCollector = null
+                waterfallPipeline = null
+            }
+        }
     }
 
     private fun startAudioRecording() {
@@ -216,13 +311,24 @@ class ScannerActivity : Activity() {
 
     override fun onDestroy() {
         unregisterUsbReceiver()
+        val activeWaterfall = waterfallPipeline
+        waterfallPipeline = null
+        waterfallCollector?.cancel()
+        waterfallCollector = null
         audioSession?.close()
         audioSession = null
         audioCollector?.cancel()
         runCatching { wavRecorder?.close() }
         wavRecorder = null
         activityScope.cancel()
-        controller.close()
+        if (activeWaterfall != null) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { activeWaterfall.exit() }
+                controller.close()
+            }
+        } else {
+            controller.close()
+        }
         super.onDestroy()
     }
 

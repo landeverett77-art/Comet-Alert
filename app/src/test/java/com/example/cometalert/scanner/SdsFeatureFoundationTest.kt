@@ -13,6 +13,8 @@ import java.io.RandomAccessFile
 import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import com.example.cometalert.scanner.protocol.SdsUdpXmlFragmentReassembler
+import com.example.cometalert.scanner.protocol.SdsUdpLineFragmentReassembler
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,7 +39,7 @@ class SdsFeatureFoundationTest {
         assertEquals(0..19, sds200.squelchRange)
         assertFalse(SdsCapability.BATTERY_GSI in sds200.capabilities)
         assertTrue(handheld.supportsWaterfall("2.00.00"))
-        assertFalse(handheld.supportsWaterfall("1.26.01"))
+        assertTrue(handheld.supportsWaterfall("1.26.01"))
         assertFalse(handheld.supportsWaterfall(null))
     }
     @Test fun nameTagEnforcesPrintableAsciiAndLength() {
@@ -67,14 +69,15 @@ class SdsFeatureFoundationTest {
         assertNull(SdsGstStatusParser.parse("GST,01010,too,few"))
     }
 
-    @Test fun gwfParserRequiresExactly240IntegerBins() {
-        val line = "GWF," + (0 until 240).joinToString(",") { it.toString() } + ","
+    @Test fun gwfParserRequiresExactly240HexadecimalBins() {
+        val line = "GWF," + (0 until 240).joinToString(",") { it.toString(16) } + ","
         val frame = SdsGwfFrameParser.parse(line)
         assertNotNull(frame)
         assertEquals(240, frame!!.bins.size)
         assertEquals(239, frame.bins.last())
         assertNull(SdsGwfFrameParser.parse("GWF,1,2,3"))
-        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString() }))
+        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString(16) }))
+        assertNull(SdsGwfFrameParser.parse("GWF," + (0 until 239).joinToString(",") { it.toString(16) } + ",xyz"))
     }
 
     @Test fun wavRecorderWritesValidPcmHeaderAndPayload() {
@@ -97,6 +100,44 @@ class SdsFeatureFoundationTest {
         val credentials = RadioReferenceCredentials("app", "user", "password")
         assertFalse(runCatching { RadioReferenceSoapClient("http://api.radioreference.com/soap2/", credentials) }.isSuccess)
         assertTrue(runCatching { RadioReferenceSoapClient("https://api.example.invalid/soap", credentials) }.isSuccess)
+    }
+
+
+    @Test fun udpLineReassemblerJoinsLargeSpectrumDatagramsAndDropsExpiredPartial() {
+        val reassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350)
+        val sweep = "GWF," + (0 until 240).joinToString(",") { (it * 100).toString() } + "\r"
+        assertTrue(sweep.length > 1400)
+        assertTrue(reassembler.feed(sweep.substring(0, 900), 100).isEmpty())
+        val complete = reassembler.feed(sweep.substring(900), 120)
+        assertEquals(1, complete.size)
+        assertNotNull(SdsGwfFrameParser.parse(complete.single()))
+
+        val lost = SdsUdpLineFragmentReassembler(timeoutMs = 250)
+        assertTrue(lost.feed("GWF,1,2,3", 1).isEmpty())
+        assertTrue(lost.feed("4,5,6\r", 252).single() == "4,5,6")
+    }
+
+    @Test fun udpXmlReassemblerHandlesHeaderAndRootSplitAcrossDatagrams() {
+        val reassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350)
+        assertTrue(reassembler.feed("GSI,<X", 100)!!.isEmpty())
+        assertTrue(reassembler.feed("ML>\r<ScannerInfo><Property Name=\"Model\" ", 110)!!.isEmpty())
+        assertTrue(reassembler.feed("Value=\"SDS200\"/></ScannerInfo>", 120)!!.single().contains("</ScannerInfo>\r"))
+    }
+
+    @Test fun udpXmlReassemblerWaitsForBalancedRootAndIgnoresQuotedGreaterThan() {
+        val reassembler = SdsUdpXmlFragmentReassembler()
+        assertTrue(reassembler.feed("GLT,<XML>\r<GLT note=\"a>b\"><Entry/></GL", 10)!!.isEmpty())
+        val complete = reassembler.feed("T>", 20)!!.single()
+        assertTrue(complete.startsWith("GLT,<XML>\r"))
+        assertTrue(complete.endsWith("</GLT>\r"))
+    }
+
+    @Test fun udpXmlReassemblerExpiresAndEnforcesMaximumSize() {
+        val timed = SdsUdpXmlFragmentReassembler(timeoutMs = 250)
+        timed.feed("PSI,<XML>\r<ScannerInfo>", 1)
+        assertFalse(runCatching { timed.feed("</ScannerInfo>", 252) }.isSuccess)
+        val bounded = SdsUdpXmlFragmentReassembler(maxBytes = 32)
+        assertFalse(runCatching { bounded.feed("GSI,<XML>\r<ScannerInfo>" + "x".repeat(40), 1) }.isSuccess)
     }
 
 }
