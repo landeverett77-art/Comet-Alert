@@ -3,7 +3,7 @@ name: Appknox
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/**"]
   pull_request:
     branches: ["main"]
 
@@ -39,7 +39,7 @@ jobs:
           packages: platform-tools platforms;android-34 build-tools;34.0.0
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew testDebugUnitTest assembleDebug
 
       - name: Appknox GitHub action
         if: ${{ env.APPKNOX_ACCESS_TOKEN != '' }}

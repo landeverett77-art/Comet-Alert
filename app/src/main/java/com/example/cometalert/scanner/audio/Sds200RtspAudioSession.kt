@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.net.DatagramPacket
@@ -17,8 +18,9 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * SDS200-only RTSP/RTP session. Negotiates OPTIONS/DESCRIBE/SETUP/PLAY,
- * receives UDP RTP PCMU, and publishes decoded frames through Sds200AudioPipeline.
+ * SDS200 RTSP/RTP audio session. Negotiates OPTIONS/DESCRIBE/SETUP/PLAY,
+ * validates the negotiated peer and PCMU payload, then publishes decoded PCM.
+ * Call start/stop from a coroutine; all blocking socket work runs on Dispatchers.IO.
  */
 class Sds200RtspAudioSession(
     private val host: String,
@@ -34,11 +36,12 @@ class Sds200RtspAudioSession(
     private var receiveJob: Job? = null
     private var sessionId: String? = null
     private var cseq = 0
-    private var active = false
-    private val baseUri = URI("rtsp://" + host + ":" + rtspPort + "/au:scanner.au")
+    @Volatile private var active = false
+    private val baseUri = URI("rtsp://$host:$rtspPort/au:scanner.au")
 
-    @Synchronized fun start() {
+    suspend fun start() = withContext(Dispatchers.IO) {
         check(!active) { "RTSP audio session is already active." }
+        require(rtspPort in 1..65535 && timeoutMs in 500..30000)
         val address = InetAddress.getByName(host)
         val tcp = Socket()
         tcp.connect(InetSocketAddress(address, rtspPort), timeoutMs)
@@ -47,7 +50,7 @@ class Sds200RtspAudioSession(
         input = BufferedInputStream(tcp.getInputStream())
         output = BufferedOutputStream(tcp.getOutputStream())
         try {
-            request("OPTIONS", baseUri.toString(), mapOf())
+            request("OPTIONS", baseUri.toString(), emptyMap())
             val describe = request("DESCRIBE", baseUri.toString(), mapOf("Accept" to "application/sdp"))
             val sdp = describe.body.toString(Charsets.US_ASCII)
             val audio = sdp.lineSequence().firstOrNull { it.startsWith("m=audio ") }
@@ -66,15 +69,15 @@ class Sds200RtspAudioSession(
             rtp = udp
             val clientPort = udp.localPort
             val setup = request("SETUP", trackUri.toString(), mapOf(
-                "Transport" to "RTP/AVP;unicast;client_port=" + clientPort + "-" + clientPort
+                "Transport" to "RTP/AVP;unicast;client_port=$clientPort-$clientPort"
             ))
             sessionId = setup.header("Session")?.substringBefore(";")?.trim()
                 ?: error("RTSP SETUP response omitted the Session header.")
             val transport = setup.header("Transport") ?: error("RTSP SETUP omitted Transport negotiation.")
             val serverPort = Regex("(?:^|;)\\s*server_port=(\\d+)", RegexOption.IGNORE_CASE)
                 .find(transport)?.groupValues?.get(1)?.toIntOrNull()
-                ?: error("RTSP SETUP did not return a valid server_port.")
-            require(serverPort in 1..65535) { "RTSP SETUP returned an invalid RTP server port." }
+                ?: error("RTSP SETUP did not return a valid RTP server port.")
+            require(serverPort in 1..65535)
             request("PLAY", baseUri.toString(), mapOf("Session" to sessionId!!))
             active = true
             receiveJob = scope.launch(Dispatchers.IO) {
@@ -84,10 +87,9 @@ class Sds200RtspAudioSession(
                         val packet = DatagramPacket(packetBytes, packetBytes.size)
                         udp.receive(packet)
                         if (packet.address != address || packet.port != serverPort) continue
-                        val frame = pipeline.decodeRtp(packet.data.copyOf(packet.length))
-                        pipeline.publish(frame)
+                        pipeline.publish(pipeline.decodeRtp(packet.data.copyOf(packet.length)))
                     } catch (_: java.net.SocketTimeoutException) {
-                        // Timeout permits cooperative shutdown without treating silence as audio.
+                        // Silence is not treated as an audio frame.
                     } catch (t: Throwable) {
                         if (active) throw t
                     }
@@ -103,18 +105,18 @@ class Sds200RtspAudioSession(
         fun header(name: String) = headers[name.lowercase(Locale.ROOT)]
     }
 
-    @Synchronized private fun request(method: String, uri: String, headers: Map<String, String>): Response {
+    private fun request(method: String, uri: String, headers: Map<String, String>): Response {
         val out = output ?: error("RTSP control socket is closed.")
         val stream = input ?: error("RTSP control socket is closed.")
         cseq++
-        val request = buildString {
+        val wire = buildString {
             append(method).append(' ').append(uri).append(" RTSP/1.0\r\n")
             append("CSeq: ").append(cseq).append("\r\n")
             append("User-Agent: Comet-Alert/1.0\r\n")
             headers.forEach { (key, value) -> append(key).append(": ").append(value).append("\r\n") }
             append("\r\n")
         }
-        out.write(request.toByteArray(Charsets.US_ASCII)); out.flush()
+        out.write(wire.toByteArray(Charsets.US_ASCII)); out.flush()
         val headerBytes = ByteArray(64 * 1024)
         var count = 0
         var matched = 0
@@ -130,17 +132,15 @@ class Sds200RtspAudioSession(
             }
         }
         require(matched == 4) { "RTSP response headers exceeded 64 KiB or were malformed." }
-        val headerText = String(headerBytes, 0, count, Charsets.US_ASCII)
-        val lines = headerText.split("\r\n")
+        val lines = String(headerBytes, 0, count, Charsets.US_ASCII).split("\r\n")
         val status = Regex("^RTSP/1\\.0\\s+(\\d+)").find(lines.first())?.groupValues?.get(1)?.toInt()
             ?: error("Malformed RTSP status line.")
         val parsedHeaders = linkedMapOf<String, String>()
         lines.drop(1).filter { it.contains(':') }.forEach {
-            val name = it.substringBefore(':').trim().lowercase(Locale.ROOT)
-            parsedHeaders[name] = it.substringAfter(':').trim()
+            parsedHeaders[it.substringBefore(':').trim().lowercase(Locale.ROOT)] = it.substringAfter(':').trim()
         }
         val bodyLength = parsedHeaders["content-length"]?.toIntOrNull() ?: 0
-        require(bodyLength in 0..(4 * 1024 * 1024)) { "RTSP body exceeded the 4 MiB limit." }
+        require(bodyLength in 0..(4 * 1024 * 1024))
         val body = ByteArray(bodyLength)
         var offset = 0
         while (offset < body.size) {
@@ -148,13 +148,13 @@ class Sds200RtspAudioSession(
             if (read < 0) error("RTSP response body was truncated.")
             offset += read
         }
-        require(status in 200..299) { "RTSP " + method + " failed with status " + status + "." }
+        require(status in 200..299) { "RTSP $method failed with status $status." }
         return Response(status, parsedHeaders, body)
     }
 
-    @Synchronized suspend fun stop() {
-        if (active) {
-            runCatching { request("TEARDOWN", baseUri.toString(), sessionId?.let { mapOf("Session" to it) } ?: emptyMap()) }
+    suspend fun stop() = withContext(Dispatchers.IO) {
+        if (active) runCatching {
+            request("TEARDOWN", baseUri.toString(), sessionId?.let { mapOf("Session" to it) } ?: emptyMap())
         }
         active = false
         receiveJob?.cancelAndJoin()
@@ -166,7 +166,7 @@ class Sds200RtspAudioSession(
         sessionId = null
     }
 
-    @Synchronized override fun close() {
+    override fun close() {
         active = false
         receiveJob?.cancel()
         receiveJob = null

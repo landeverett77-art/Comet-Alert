@@ -16,6 +16,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -278,11 +279,16 @@ class MainActivity : Activity() {
             }
         }
 
+        val scannerButton = Button(this).apply {
+            text = "SCANNER / SDS CONTROL"
+            setOnClickListener { startActivity(Intent(this@MainActivity, com.example.cometalert.scanner.ScannerActivity::class.java)) }
+        }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pauseButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -696,7 +702,7 @@ private class RadarView(context: Context) : View(context) {
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f
-        paint.color = Color.rgb(34, 197, 94)
+        paint.color = Color.rgb(34, 211, 238)
         for (fraction in listOf(0.25f, 0.5f, 0.75f, 1f)) {
             canvas.drawCircle(cx, cy, radius * fraction, paint)
         }
@@ -709,11 +715,11 @@ private class RadarView(context: Context) : View(context) {
             close()
         }
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(55, 34, 197, 94)
+        paint.color = Color.argb(62, 34, 211, 238)
         canvas.drawPath(beam, paint)
 
         val radians = Math.toRadians(sweepAngle.toDouble())
-        paint.color = Color.rgb(74, 222, 128)
+        paint.color = Color.rgb(103, 232, 249)
         paint.strokeWidth = 3f
         canvas.drawLine(
             cx, cy,
@@ -730,11 +736,11 @@ private class RadarView(context: Context) : View(context) {
             target == null -> Color.rgb(100, 116, 139)
             target < alertRange -> Color.rgb(239, 68, 68)
             target < 50.0 -> Color.rgb(245, 158, 11)
-            else -> Color.rgb(34, 197, 94)
+            else -> Color.rgb(34, 211, 238)
         }
         canvas.drawCircle(width - 20f, height - 18f, 7f, paint)
 
-        paint.color = Color.rgb(148, 163, 184)
+        paint.color = Color.rgb(103, 232, 249)
         paint.textSize = 11f
         paint.style = Paint.Style.FILL
         canvas.drawText("PROXIMITY SWEEP • RANGE ONLY", 12f, height - 8f, paint)
