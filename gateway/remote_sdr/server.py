@@ -83,12 +83,29 @@ async def session_handler(request: web.Request):
 async def tune_handler(request: web.Request):
     body = await request.json()
     devices = await live_devices(request)
-    command = {"command":"SET_CENTER_FREQ",**body}
-    _, checked = validate_command(command,devices,allowed_devices(request))
     backend = backend_for(request)
-    await backend.tune_rx(checked)
-    return web.json_response({"state":"tuned","deviceId":checked["deviceId"],
-                              "centerFreqHz":checked["centerFreqHz"]})
+    device_id = str(body.get("deviceId",""))
+    if device_id not in allowed_devices(request): raise web.HTTPForbidden(text="DEVICE_FORBIDDEN")
+    operations = []
+    for command, fields in (
+        ("SET_CENTER_FREQ", ("centerFreqHz",)),
+        ("SET_SAMPLE_RATE", ("sampleRateHz",)),
+        ("SET_GAIN", ("gainElement","gainDb")),
+        ("SET_BW", ("bandwidthHz",)),
+    ):
+        if command == "SET_CENTER_FREQ" and "centerFreqHz" not in body:
+            continue
+        if command != "SET_CENTER_FREQ" and not any(k in body for k in fields):
+            continue
+        request_data = {"command":command,"deviceId":device_id}
+        request_data.update({k:body[k] for k in fields if k in body})
+        _, checked = validate_command(request_data,devices,allowed_devices(request))
+        operations.append(checked)
+    if not operations: raise web.HTTPBadRequest(text="No RX tune settings supplied.")
+    for checked in operations:
+        await backend.tune_rx(checked)
+    return web.json_response({"state":"tuned","deviceId":device_id,
+                              "applied":operations})
 
 async def tx_forbidden(request: web.Request):
     try: payload = await request.text()
