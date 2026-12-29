@@ -282,6 +282,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
+        cameraMonitor = null
         stopMonitoringResources()
         map.onPause()
         super.onPause()
