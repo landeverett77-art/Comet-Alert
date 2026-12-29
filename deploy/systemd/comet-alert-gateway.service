@@ -1,0 +1,25 @@
+[Unit]
+Description=Comet Alert authenticated receive-only SDR gateway
+Requires=comet-alert-sdr-adapter.service
+After=comet-alert-sdr-adapter.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=comet-sdr
+Group=comet-sdr
+EnvironmentFile=/etc/comet-alert/gateway.env
+WorkingDirectory=/opt/comet-alert/gateway/remote_sdr
+ExecStart=/opt/comet-alert/venv/bin/python /opt/comet-alert/gateway/remote_sdr/server.py
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/comet-alert
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

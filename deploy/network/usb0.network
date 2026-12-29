@@ -1,0 +1,9 @@
+# systemd-networkd static address for the embedded board's USB gadget NIC.
+# Configure the Android USB host side as 192.168.77.2/24 manually if the
+# device does not obtain its address from DHCP. No default route is required.
+[Match]
+Name=usb0
+
+[Network]
+Address=192.168.77.1/24
+ConfigureWithoutCarrier=yes

@@ -52,6 +52,12 @@ class AdapterIpcServer(
 
     fun start(wait: Boolean = true) {
         embeddedServer(Netty, host = "127.0.0.1", port = port) {
+            configure(application = this)
+        }.start(wait = wait)
+    }
+
+    private fun configure(application: Application) {
+        with(application) {
             install(ContentNegotiation) {
                 json(Json { ignoreUnknownKeys = false; encodeDefaults = true })
             }
@@ -160,8 +166,11 @@ class AdapterIpcServer(
                     }
                 }
             }
-        }.start(wait = wait)
+        
+        }
     }
+
+    internal fun installInto(application: Application) = configure(application)
 
     private fun authorized(call: ApplicationCall): Boolean {
         val supplied = call.request.headers["X-Internal-Adapter-Token"] ?: return false
@@ -170,4 +179,15 @@ class AdapterIpcServer(
             internalToken.toByteArray(Charsets.UTF_8)
         )
     }
+}
+
+
+/** Installs the adapter IPC routes into an existing Ktor application (also used by testApplication). */
+fun Application.configureAdapterIpcModule(
+    adapter: RxOnlySdrAdapter,
+    internalToken: String,
+    samplesPerFrame: Int = 16_384
+) {
+    AdapterIpcServer(adapter, internalToken, samplesPerFrame = samplesPerFrame)
+        .let { server -> server.installInto(this) }
 }
