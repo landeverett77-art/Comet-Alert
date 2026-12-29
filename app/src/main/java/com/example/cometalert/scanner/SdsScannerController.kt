@@ -205,8 +205,8 @@ class SdsScannerController(private val context: Context) : Closeable {
             "STS" -> state.copy(status = fields.drop(1).joinToString(","))
             "GCS" -> state.copy(batteryTelemetry = fields.drop(1).joinToString(","))
             "GST" -> {
-                val displayForm = fields.firstOrNull().orEmpty()
-                val tailStart = 1 + (2 * displayForm.length)
+                val displayForm = fields.getOrNull(1).orEmpty()
+                val tailStart = 2 + (2 * displayForm.length)
                 if (displayForm.length in 5..20 && displayForm.all { it == '0' || it == '1' } && fields.size == tailStart + 12) {
                     state.copy(status = "Waterfall status received", waterfallMode = fields.getOrNull(tailStart + 3))
                 } else state.copy(status = "GST response shape not recognized")
