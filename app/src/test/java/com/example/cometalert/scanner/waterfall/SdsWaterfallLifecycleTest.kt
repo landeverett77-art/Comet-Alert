@@ -14,9 +14,10 @@ class SdsWaterfallLifecycleTest {
     private class FakeCommands : WaterfallCommands {
         val calls = mutableListOf<String>()
         var active = false
+        var confirmActive = true
         override suspend fun suspendStatusPolling() { calls += "pause" }
         override suspend fun enterWaterfallMode() { calls += "enter"; active = true }
-        override suspend fun getStatus() = WaterfallStatus(active, "waterfall", "155000000", "154000000", "156000000")
+        override suspend fun getStatus() = WaterfallStatus(active && confirmActive, "waterfall", "155000000", "154000000", "156000000")
         override suspend fun configure(configuration: WaterfallConfiguration) { calls += "configure:" + configuration.centerFrequencyHz }
         override suspend fun startPublication() { calls += "publish:on" }
         override suspend fun getFrame(): IntArray? { delay(5); return IntArray(240) }
@@ -59,7 +60,7 @@ class SdsWaterfallLifecycleTest {
 
     @Test fun failedModeConfirmationRestoresPolling() = runBlocking {
         val commands = FakeCommands()
-        commands.active = false
+        commands.confirmActive = false
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = pipeline(commands, scope)
         assertFalse(runCatching { session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 20)) }.isSuccess)
