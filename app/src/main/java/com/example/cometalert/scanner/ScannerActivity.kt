@@ -44,7 +44,7 @@ class ScannerActivity : Activity() {
         controller.setListener(object : SdsScannerController.Listener {
             override fun onState(state: SdsScannerController.State) = runOnUiThread {
                 status.text = if (state.connected) "CONNECTED • ${state.model ?: "DETECTING MODEL"}" else "DISCONNECTED"
-                details.text = "Endpoint: ${state.endpoint ?: "—"}\nFirmware: ${state.firmware ?: "—"}\nVolume: ${state.volume ?: "—"}\nSquelch: ${state.squelch ?: "—"}\nStatus: ${state.status ?: "Awaiting scanner response"}"
+                details.text = "Endpoint: ${state.endpoint ?: "—"}\nFirmware: ${state.firmware ?: "—"}\nVolume: ${state.volume ?: "—"}\nSquelch: ${state.squelch ?: "—"}\nBattery: ${state.batteryTelemetry ?: "Unavailable"}\nFavorites records: ${state.favoritesRecords.size}\nWaterfall mode: ${state.waterfallMode ?: "Not queried"}\nStatus: ${state.status ?: "Awaiting scanner response"}"
             }
             override fun onLine(line: String) = runOnUiThread { details.append("\n> $line") }
             override fun onError(message: String) = runOnUiThread { status.text = "SCANNER • $message" }
