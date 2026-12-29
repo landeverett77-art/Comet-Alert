@@ -38,7 +38,7 @@ class BandDialView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f + 8f
-        val radius = min(width * 0.30f, height * 0.30f).coerceAtLeast(34f)
+        val radius = min(width * 0.34f, height * 0.34f).coerceAtLeast(42f)
         canvas.drawColor(0xFF081A30.toInt())
         paint.style = Paint.Style.FILL
         paint.color = 0xFF102A4C.toInt()
@@ -54,13 +54,13 @@ class BandDialView(
             val y = cy + sin(angle).toFloat() * radius * 1.13f
             paint.style = Paint.Style.FILL
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = if (index == selectedIndex) 16f else 13f
+            paint.textSize = if (index == selectedIndex) 18f else 15f
             paint.color = if (index == selectedIndex) 0xFF67E8F9.toInt() else 0xFF94A3B8.toInt()
             canvas.drawText(band, x, y + 5f, paint)
             paint.color = if (index == selectedIndex) 0xFF67E8F9.toInt() else 0xFF315B78.toInt()
             canvas.drawCircle(cx + cos(angle).toFloat() * radius * 0.70f,
                 cy + sin(angle).toFloat() * radius * 0.70f,
-                if (index == selectedIndex) 6f else 4f, paint)
+                if (index == selectedIndex) 7f else 5f, paint)
         }
 
         paint.style = Paint.Style.FILL
@@ -83,7 +83,7 @@ class BandDialView(
         canvas.drawText(bands[selectedIndex], cx, cy + 6f, paint)
         paint.textSize = 9f
         paint.color = 0xFF7DD3FC.toInt()
-        canvas.drawText("TURN • CLICK SELECT", cx, height - 7f, paint)
+        canvas.drawText("ROTATE • PRESS", cx, height - 7f, paint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
