@@ -1,0 +1,22 @@
+[Unit]
+Description=Comet Alert Receive-Only SoapySDR Native Adapter
+After=network.target
+PartOf=comet-alert-gateway.service
+
+[Service]
+Type=simple
+User=comet-sdr
+Group=plugdev
+EnvironmentFile=/etc/comet-alert/sdr-adapter.env
+ExecStart=/opt/comet-alert/sdr-native-adapter/bin/sdr-native-adapter
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+ReadWritePaths=/var/log/comet-alert
+
+[Install]
+WantedBy=multi-user.target

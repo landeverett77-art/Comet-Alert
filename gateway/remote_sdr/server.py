@@ -84,28 +84,38 @@ async def tune_handler(request: web.Request):
     body = await request.json()
     devices = await live_devices(request)
     backend = backend_for(request)
-    device_id = str(body.get("deviceId",""))
-    if device_id not in allowed_devices(request): raise web.HTTPForbidden(text="DEVICE_FORBIDDEN")
-    operations = []
+    device_id = str(body.get("deviceId", ""))
+    if device_id not in allowed_devices(request):
+        raise web.HTTPForbidden(text="DEVICE_FORBIDDEN")
+    if device_id not in devices:
+        raise web.HTTPNotFound(text="DEVICE_UNAVAILABLE")
+
+    # Validate every supplied setting at the public boundary, then submit one
+    # atomic SET_RX_TUNE request to the sidecar's richer step-aware validator.
+    checked: dict[str, Any] = {"command": "SET_RX_TUNE", "deviceId": device_id}
     for command, fields in (
         ("SET_CENTER_FREQ", ("centerFreqHz",)),
         ("SET_SAMPLE_RATE", ("sampleRateHz",)),
-        ("SET_GAIN", ("gainElement","gainDb")),
+        ("SET_GAIN", ("gainElement", "gainDb")),
         ("SET_BW", ("bandwidthHz",)),
     ):
-        if command == "SET_CENTER_FREQ" and "centerFreqHz" not in body:
+        if not any(key in body for key in fields):
             continue
-        if command != "SET_CENTER_FREQ" and not any(k in body for k in fields):
-            continue
-        request_data = {"command":command,"deviceId":device_id}
-        request_data.update({k:body[k] for k in fields if k in body})
-        _, checked = validate_command(request_data,devices,allowed_devices(request))
-        operations.append(checked)
-    if not operations: raise web.HTTPBadRequest(text="No RX tune settings supplied.")
-    for checked in operations:
-        await backend.tune_rx(checked)
-    return web.json_response({"state":"tuned","deviceId":device_id,
-                              "applied":operations})
+        candidate = {"command": command, "deviceId": device_id}
+        candidate.update({key: body[key] for key in fields if key in body})
+        _, normalized = validate_command(candidate, devices, allowed_devices(request))
+        checked.update(normalized)
+    for key in ("overallGainDb", "elementGainsDb", "antenna"):
+        if key in body:
+            checked[key] = body[key]
+    if len(checked) == 2:
+        raise web.HTTPBadRequest(text="No RX tune settings supplied.")
+    try:
+        settled = await backend.tune_rx(checked)
+    except Exception as exc:
+        audit("RX_TUNE_REJECTED", request, deviceId=device_id, reason=str(exc)[:512], status=400)
+        raise web.HTTPBadRequest(text="RX_TUNE_REJECTED")
+    return web.json_response({"state": "tuned", "deviceId": device_id, "settled": settled})
 
 async def tx_forbidden(request: web.Request):
     try: payload = await request.text()
