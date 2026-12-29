@@ -1,0 +1,20 @@
+[package]
+name = "comet-futuresdr"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "comet_futuresdr"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Pin the reviewed upstream revision. Do not use an unpinned main branch.
+futuresdr = { git = "https://github.com/FutureSDR/FutureSDR", rev = "42832f5473ec19ce641c58a4792befdc57945ff5", default-features = false }
+jni = "0.21.1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+panic = "abort"
