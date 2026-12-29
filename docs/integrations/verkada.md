@@ -57,24 +57,28 @@ Deduplicate on provider plus event identifier. If no stable identifier exists, u
 - Keep video/live-stream access disabled in the initial integration; it requires separate endpoint permissions and additional handling.
 - Provide an explicit disconnect/revoke path and clear status when the Verkada connection is unavailable.
 - Do not expose personal-identification or license-plate data in notifications unless the organization explicitly enables that event category and has authority to process it.
+- Restrict network discovery to networks the operator owns or is authorized to assess; use conservative rate limits and avoid exploit attempts or credential guessing.
+- Treat PoE power status as unknown unless confirmed by a supported managed-switch or device telemetry source.
 
 ## Delivery plan
 
-1. **Contract and configuration** — server-side provider settings, region selection, health status, and credential handling.
-2. **Camera inventory** — token lifecycle, pagination, camera/site metadata, and normalized read-only response.
-3. **Event ingestion** — secure webhook receiver, event validation, durable queue, deduplication, and normalized event API.
-4. **Comet Alert client** — opt-in connection status, camera list, alert feed, notification routing, and map markers using the existing Google Maps dashboard.
-5. **Verification** — unit tests for token expiry, pagination, malformed/duplicate webhook payloads, tenant isolation, and offline/recovery behavior; then validate against an authorized Verkada test organization.
+1. **Network discovery baseline** — authorized subnet discovery, device fingerprinting, scan controls, and safe rate limits.
+2. **PoE and camera classification** — managed-switch integrations for port/PoE telemetry, plus IP-camera and service identification.
+3. **Verkada camera inventory** — token lifecycle, pagination, camera/site metadata, and normalized read-only response.
+4. **Event ingestion** — secure webhook receiver, event validation, durable queue, deduplication, and normalized event API.
+5. **Comet Alert client** — scanner results, camera inventory, alert feed, notification routing, and map markers using the existing Google Maps dashboard.
+6. **Verification** — tests for discovery boundaries, device fingerprints, token expiry, pagination, malformed/duplicate webhook payloads, tenant isolation, and offline/recovery behavior; then validate against authorized network and Verkada test environments.
 
 ## Acceptance criteria
 
+- PoE/IP-device scanning is part of the core Comet Alert scanner and does not depend on Verkada configuration.
 - No Verkada secret is present in the APK, Git history, or client logs.
-- Comet Alert continues to work when Verkada is not configured or is offline.
-- Camera metadata and alerts are read-only in the first release.
+- Comet Alert remains useful when Verkada is not configured or is offline.
+- PoE status is shown only when confirmed by a supported telemetry source; otherwise it is clearly marked unknown.
 - Valid webhook events are acknowledged quickly and processed asynchronously.
 - Duplicate events do not create duplicate Comet Alert notifications.
 - Camera markers do not replace or interfere with the existing Google Maps dashboard.
-- Tests cover token expiry, API errors, pagination, webhook validation, and event deduplication.
+- Tests cover scan authorization/rate limits, token expiry, API errors, pagination, webhook validation, and event deduplication.
 
 ## Official documentation
 
