@@ -18,6 +18,7 @@ import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.favorites.SdsGltRecord
 import com.example.cometalert.scanner.favorites.SdsGltFavoritesParser
 import com.example.cometalert.scanner.waterfall.WaterfallFrame
+import com.example.cometalert.scanner.waterfall.SdsGstStatusParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
