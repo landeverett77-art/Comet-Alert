@@ -22,8 +22,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build and export APK with Docker Compose
-        env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           mkdir -p dist
           docker compose run --build --rm android-apk
