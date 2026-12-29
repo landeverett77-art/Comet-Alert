@@ -356,35 +356,25 @@ class MainActivity : Activity() {
             })
         }
 
-        val bandButtons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        listOf("HF", "VHF", "UHF", "FM", "RF").forEach { band ->
-            bandButtons.addView(Button(this).apply {
-                text = band
-                minWidth = 0
-                setPadding(6, 4, 6, 4)
-                setOnClickListener {
-                    selectedBand = band
-                    bandView.text = "DISPLAY CATEGORY: " + selectedBand + " • BLE scan remains active across categories"
-                    val range = bandRangeHz()
-                    if (range != null) {
-                        tunedFrequencyHz = when (band) {
-                            "HF" -> 14_200_000L
-                            "VHF" -> 145_500_000L
-                            "UHF" -> 433_920_000L
-                            "FM" -> 99_500_000L
-                            else -> range.first
-                        }.coerceIn(range.first, range.second)
-                        frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) / (range.second - range.first)).toInt()
-                    }
-                    fineTuneSlider.progress = 100
-                    fineTuneKhz = 0
-                    refreshTuningReadout()
-                    updateControls()
-                }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val bandDial = BandDialView(this, selectedBand) { band ->
+            selectedBand = band
+            bandView.text = "DISPLAY CATEGORY: " + selectedBand +
+                " • BLE proximity remains independent of RF band selection"
+            val range = bandRangeHz()
+            if (range != null) {
+                tunedFrequencyHz = when (band) {
+                    "HF" -> 14_200_000L
+                    "VHF" -> 145_500_000L
+                    "UHF" -> 433_920_000L
+                    "FM" -> 99_500_000L
+                    else -> range.first
+                }.coerceIn(range.first, range.second)
+                frequencyDial.progress = (((tunedFrequencyHz - range.first) * 1000L) /
+                    (range.second - range.first)).toInt()
+            }
+            fineTuneSlider.progress = 100
+            fineTuneKhz = 0
+            refreshTuningReadout()
         }
 
         val rangeKnob = SeekBar(this).apply {
@@ -530,7 +520,7 @@ class MainActivity : Activity() {
             addView(lightRow)
             addView(mapModeButton)
             addView(bandView)
-            addView(bandButtons)
+            addView(bandDial, LinearLayout.LayoutParams(-1, 190))
             addView(tuningPanel)
             addView(launcher)
             addView(controls)
