@@ -15,6 +15,7 @@ data class VerifiedWaterfallProtocolProfile(
     val enterCommand: String,
     val exitCommand: String,
     val statusCommand: String,
+    val frameRequestCommand: String,
     val configureCommand: (WaterfallConfiguration) -> String,
     val startPublicationCommands: List<String>,
     val stopPublicationCommands: List<String>,
@@ -27,7 +28,7 @@ data class VerifiedWaterfallProtocolProfile(
         require(model != SdsModel.UNKNOWN) { "Waterfall profile must name a supported scanner model." }
         check(paidWaterfallKeyActive) { "Waterfall upgrade key is not verified as active on this scanner." }
         check(evidenceReference.isNotBlank()) { "Waterfall profile requires a raw trace evidence reference." }
-        (listOf(enterCommand, exitCommand, statusCommand) + startPublicationCommands + stopPublicationCommands).forEach {
+        (listOf(enterCommand, exitCommand, statusCommand, frameRequestCommand) + startPublicationCommands + stopPublicationCommands).forEach {
             require(it.matches(Regex("[A-Z]{3}(,[A-Z0-9._-]+)*"))) { "Invalid verified Waterfall command." }
         }
     }
@@ -76,7 +77,12 @@ class SdsScannerWaterfallCommands(
     }
 
     override suspend fun startPublication() { verifiedProfile().startPublicationCommands.forEach { controller.executeWaterfallCommand(it) } }
-    override suspend fun getFrame(): IntArray? = controller.waterfallFrames.first().bins
+    override suspend fun getFrame(): IntArray? {
+        val p = verifiedProfile()
+        val previousSequence = controller.currentState().waterfallFrameCount
+        controller.executeWaterfallCommand(p.frameRequestCommand)
+        return controller.waterfallFrames.first { it.sequence > previousSequence }.bins
+    }
     override suspend fun stopPublication() { verifiedProfile().stopPublicationCommands.forEach { controller.executeWaterfallCommand(it) } }
     override suspend fun exitWaterfallMode() { controller.executeWaterfallCommand(verifiedProfile().exitCommand) }
     override suspend fun restoreScanPolling() = controller.releaseWaterfallBus()
