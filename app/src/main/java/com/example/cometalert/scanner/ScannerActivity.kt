@@ -167,11 +167,7 @@ class ScannerActivity : Activity() {
             SdsModelCapabilities.forModel(model),
             controller.currentState().firmware,
             SdsScannerWaterfallCommands(controller),
-            activityScope,
-            validCenterFrequencyHz = 25_000_000L..1_300_000_000L,
-            validSpanHz = 10_000L..20_000_000L,
-            validStepHz = 1L..100_000L,
-            validGain = 0..50
+            activityScope
         )
         waterfallPipeline = pipeline
         waterfallCollector = activityScope.launch {
