@@ -23,6 +23,7 @@ class SdsXmlResponseAssembler(
     private var byteCount=0
     private var startedAt=0L
     @Synchronized fun reset(){command=null;lines.clear();byteCount=0;startedAt=0L}
+    @Synchronized fun isAssembling():Boolean = command != null
     @Synchronized fun feed(line:String,nowMs:Long=System.currentTimeMillis()):SdsXmlDocument? {
         val header=roots.keys.firstOrNull{line.trim().equals("$it,<XML>",true)}
         if(header!=null){reset();command=header;startedAt=nowMs;return null}
