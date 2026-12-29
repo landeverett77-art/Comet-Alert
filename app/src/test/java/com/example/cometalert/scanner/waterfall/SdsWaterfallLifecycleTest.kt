@@ -53,7 +53,7 @@ class SdsWaterfallLifecycleTest {
         delay(20)
         session.exit()
         assertEquals(WaterfallLifecycleState.INACTIVE, session.state)
-        assertEquals(listOf("pause", "enter", "configure:155000000", "publish:on", "publish:off", "exit", "resume", "verify-scan"), commands.calls)
+        assertEquals(listOf("pause", "enter", "configure:155000000", "publish:on", "publish:off", "exit", "verify-scan", "resume"), commands.calls)
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
