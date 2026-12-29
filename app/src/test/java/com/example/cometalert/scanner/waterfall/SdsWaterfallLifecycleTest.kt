@@ -1,0 +1,71 @@
+package com.example.cometalert.scanner.waterfall
+
+import com.example.cometalert.scanner.protocol.SdsModel
+import com.example.cometalert.scanner.protocol.SdsModelCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class SdsWaterfallLifecycleTest {
+    private class FakeCommands : WaterfallCommands {
+        val calls = mutableListOf<String>()
+        var active = false
+        override suspend fun suspendStatusPolling() { calls += "pause" }
+        override suspend fun enterWaterfallMode() { calls += "enter"; active = true }
+        override suspend fun getStatus() = WaterfallStatus(active, "waterfall", "155000000", "154000000", "156000000")
+        override suspend fun configure(configuration: WaterfallConfiguration) { calls += "configure:" + configuration.centerFrequencyHz }
+        override suspend fun startPublication() { calls += "publish:on" }
+        override suspend fun getFrame(): IntArray? { delay(5); return IntArray(240) }
+        override suspend fun stopPublication() { calls += "publish:off" }
+        override suspend fun exitWaterfallMode() { calls += "exit"; active = false }
+        override suspend fun restoreScanPolling() { calls += "resume" }
+        override suspend fun awaitScanOrHoldState() { calls += "verify-scan" }
+    }
+
+    private fun pipeline(commands: FakeCommands, scope: CoroutineScope) =
+        SdsWaterfallPipeline(
+            SdsModelCapabilities.forModel(SdsModel.SDS200), "2.00.00", commands, scope,
+            validCenterFrequencyHz = 25_000_000L..1_300_000_000L,
+            validSpanHz = 10_000L..20_000_000L,
+            validStepHz = 1L..100_000L,
+            validGain = 0..50
+        )
+
+    @Test fun lifecyclePausesBusEntersConfiguresStreamsAndRestoresScan() = runBlocking {
+        val commands = FakeCommands()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = pipeline(commands, scope)
+        session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 20))
+        assertEquals(WaterfallLifecycleState.STREAMING, session.state)
+        delay(20)
+        session.exit()
+        assertEquals(WaterfallLifecycleState.INACTIVE, session.state)
+        assertEquals(listOf("pause", "enter", "configure:155000000", "publish:on", "publish:off", "exit", "resume", "verify-scan"), commands.calls)
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    @Test fun invalidModelParametersAreRejectedBeforeBusAcquisition() = runBlocking {
+        val commands = FakeCommands()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = pipeline(commands, scope)
+        assertFalse(runCatching { session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 99)) }.isSuccess)
+        assertTrue(commands.calls.isEmpty())
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    @Test fun failedModeConfirmationRestoresPolling() = runBlocking {
+        val commands = FakeCommands()
+        commands.active = false
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = pipeline(commands, scope)
+        assertFalse(runCatching { session.enter(WaterfallConfiguration(155_000_000, 2_000_000, 12_500, 20)) }.isSuccess)
+        assertEquals(WaterfallLifecycleState.INACTIVE, session.state)
+        assertTrue(commands.calls.contains("resume"))
+        assertTrue(commands.calls.contains("verify-scan"))
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+}
