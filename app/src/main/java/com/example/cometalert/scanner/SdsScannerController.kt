@@ -220,11 +220,9 @@ class SdsScannerController(private val context: Context) : Closeable {
             }
             "PWF" -> state.copy(status = "Waterfall publication response received")
             "GST" -> {
-                val displayForm = fields.getOrNull(1).orEmpty()
-                val tailStart = 2 + (2 * displayForm.length)
-                if (displayForm.length in 5..20 && displayForm.all { it == '0' || it == '1' } && fields.size == tailStart + 12) {
-                    state.copy(status = "Waterfall status received", waterfallMode = fields.getOrNull(tailStart + 3))
-                } else state.copy(status = "GST response shape not recognized")
+                val gst = SdsGstStatusParser.parse(text)
+                if (gst != null) state.copy(status = "Waterfall status received", waterfallMode = gst.waterfallMode)
+                else state.copy(status = "GST response shape not recognized")
             }
             else -> state
         }
