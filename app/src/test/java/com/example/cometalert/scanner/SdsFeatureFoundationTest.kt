@@ -14,6 +14,7 @@ import com.example.cometalert.scanner.protocol.SdsCapability
 import com.example.cometalert.scanner.protocol.SdsModel
 import com.example.cometalert.scanner.protocol.SdsModelCapabilities
 import com.example.cometalert.scanner.protocol.SdsUdpXmlFragmentReassembler
+import com.example.cometalert.scanner.protocol.SdsUdpLineFragmentReassembler
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -100,6 +101,20 @@ class SdsFeatureFoundationTest {
         assertTrue(runCatching { RadioReferenceSoapClient("https://api.example.invalid/soap", credentials) }.isSuccess)
     }
 
+
+    @Test fun udpLineReassemblerJoinsLargeSpectrumDatagramsAndDropsExpiredPartial() {
+        val reassembler = SdsUdpLineFragmentReassembler(timeoutMs = 350)
+        val sweep = "GWF," + (0 until 240).joinToString(",") { (it * 100).toString() } + "\r"
+        assertTrue(sweep.length > 1400)
+        assertTrue(reassembler.feed(sweep.substring(0, 900), 100).isEmpty())
+        val complete = reassembler.feed(sweep.substring(900), 120)
+        assertEquals(1, complete.size)
+        assertNotNull(SdsGwfFrameParser.parse(complete.single()))
+
+        val lost = SdsUdpLineFragmentReassembler(timeoutMs = 250)
+        assertTrue(lost.feed("GWF,1,2,3", 1).isEmpty())
+        assertTrue(lost.feed("4,5,6\r", 252).single() == "4,5,6")
+    }
 
     @Test fun udpXmlReassemblerHandlesHeaderAndRootSplitAcrossDatagrams() {
         val reassembler = SdsUdpXmlFragmentReassembler(timeoutMs = 350)
