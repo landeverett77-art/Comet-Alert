@@ -9,6 +9,23 @@ wireless SDR gateway through the `RemoteIqSource` interface.
 CB Channel 9 at 27.065 MHz, AM demodulation, −46 dBFS squelch, priority 0.
 It does not include CB Channel 19, Marine Channel 16, or Weatheradio WX1.
 
+## Scan controls and receiver scope
+
+The emergency preset is a one-channel preset (CB Channel 9 only); it does
+not constrain the general dashboard scan control or the scanner's configurable
+channel list. General RF scanning must be supplied the full configured channel
+set, and the wireless SDR source scans its supported passband windows. The
+MediaTek FM receiver is a separate narrowband 76–108 MHz input and modem
+telemetry is status data, not an RF/IQ receiver.
+
+The dashboard's existing Scan/Pause control currently operates Bluetooth LE
+proximity discovery only. Its scan lifecycle is independent of the selected
+HF/VHF/UHF/FM/RF display category, but it does not itself start the RF scanner.
+The SDS200 controls are a separate receiver integration. Do not label BLE
+discovery or modem telemetry as broadband RF scanning. A unified multi-input
+RF scan button still requires wiring the dashboard to the RF scanner and
+coordinating each receiver's actual capabilities and availability.
+
 ## Processing
 
 - Channels are grouped into passband windows and tuned with the injected
