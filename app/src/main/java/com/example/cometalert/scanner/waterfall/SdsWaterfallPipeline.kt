@@ -134,8 +134,8 @@ class SdsWaterfallPipeline(
             streamJob = null
             try { commands.stopPublication() } catch (t: Throwable) { if (failure == null) failure = t }
             try { commands.exitWaterfallMode() } catch (t: Throwable) { if (failure == null) failure = t }
-            try { commands.restoreScanPolling() } catch (t: Throwable) { if (failure == null) failure = t }
             try { commands.awaitScanOrHoldState() } catch (t: Throwable) { if (failure == null) failure = t }
+            try { commands.restoreScanPolling() } catch (t: Throwable) { if (failure == null) failure = t }
         }
         configured = null
         state = WaterfallLifecycleState.INACTIVE
@@ -166,8 +166,8 @@ class SdsWaterfallPipeline(
     private suspend fun cleanupAfterFailure(original: Throwable) = withContext(NonCancellable) {
         try { commands.stopPublication() } catch (t: Throwable) { original.addSuppressed(t) }
         try { commands.exitWaterfallMode() } catch (t: Throwable) { original.addSuppressed(t) }
-        try { commands.restoreScanPolling() } catch (t: Throwable) { original.addSuppressed(t) }
         try { commands.awaitScanOrHoldState() } catch (t: Throwable) { original.addSuppressed(t) }
+        try { commands.restoreScanPolling() } catch (t: Throwable) { original.addSuppressed(t) }
         configured = null
         state = WaterfallLifecycleState.INACTIVE
     }
