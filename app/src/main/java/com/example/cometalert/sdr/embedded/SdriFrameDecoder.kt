@@ -29,22 +29,27 @@ object SdriFrameDecoder {
         require(header.get() == VERSION) { "Unsupported SDRI version" }
         val code = header.get()
         val format = SampleFormat.entries.firstOrNull { it.wireCode == code }
-            ?: error("Unsupported SDRI sample format: $code")
+            ?: throw IllegalArgumentException("Unsupported SDRI sample format: $code")
         val flags = header.short.toInt() and 0xffff
         val sequence = header.long
         val timestamp = header.long
         val frequency = header.long
         val rate = header.long
         val payloadBytes = header.int
-        require(sequence >= 0 && timestamp >= 0 && frequency > 0 && rate > 0)
-        require(payloadBytes > 0 && payloadBytes % format.bytesPerSample == 0)
+        require(sequence >= 0L) { "Negative SDRI sequence" }
+        require(timestamp >= 0L) { "Negative SDRI timestamp" }
+        require(frequency > 0L) { "Invalid SDRI center frequency" }
+        require(rate > 0L) { "Invalid SDRI sample rate" }
+        require(payloadBytes > 0 && payloadBytes % format.bytesPerSample == 0) {
+            "Invalid SDRI payload length for $format"
+        }
         require(source.remaining() == HEADER_SIZE + payloadBytes) {
             "SDRI frame length mismatch"
         }
         val view = source.slice()
         view.position(HEADER_SIZE)
         view.limit(HEADER_SIZE + payloadBytes)
-        return Frame(format, flags, sequence, timestamp, frequency, rate,
-            view.slice().asReadOnlyBuffer().order(ByteOrder.BIG_ENDIAN))
+        val payload = view.slice().asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
+        return Frame(format, flags, sequence, timestamp, frequency, rate, payload)
     }
 }
