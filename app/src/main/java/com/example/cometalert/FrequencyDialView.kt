@@ -81,7 +81,7 @@ class FrequencyDialView(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!tracking || locked) return true
+                if (!tracking) return true
                 val dx = event.x - cx
                 val dy = event.y - cy
                 if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) < 10.0) return true
@@ -94,11 +94,13 @@ class FrequencyDialView(
                 // 100 tactile steps per revolution; each step advances the tuning scale by 100/10000.
                 val detentDegrees = 3.6
                 while (accumulatedDegrees >= detentDegrees) {
+                    if (locked) setLocked(false)
                     stepFrequency(1)
                     accumulatedDegrees -= detentDegrees
                     movedDuringGesture = true
                 }
                 while (accumulatedDegrees <= -detentDegrees) {
+                    if (locked) setLocked(false)
                     stepFrequency(-1)
                     accumulatedDegrees += detentDegrees
                     movedDuringGesture = true
@@ -108,7 +110,6 @@ class FrequencyDialView(
             MotionEvent.ACTION_UP -> {
                 tracking = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if (!movedDuringGesture) performClick()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -130,11 +131,8 @@ class FrequencyDialView(
     }
 
     override fun performClick(): Boolean {
+        // Accessibility click does not toggle tuning; this control is operated by rotation.
         super.performClick()
-        locked = !locked
-        contentDescription = if (locked) "Tuning locked. Click to unlock." else "Rotary tuning knob. Turn to tune; click to lock."
-        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
-        invalidate()
         return true
     }
 
@@ -145,7 +143,7 @@ class FrequencyDialView(
 
     fun setLocked(value: Boolean) {
         locked = value
-        contentDescription = if (locked) "Tuning locked. Click to unlock." else "Rotary tuning knob. Turn to tune; click to lock."
+        contentDescription = if (locked) "Tuning locked on the emergency preset. Rotate to unlock and tune." else "Rotary tuning knob. Rotate to tune."
         invalidate()
     }
 }
