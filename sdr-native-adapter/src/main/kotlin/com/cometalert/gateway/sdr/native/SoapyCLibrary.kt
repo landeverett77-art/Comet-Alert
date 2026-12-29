@@ -5,7 +5,6 @@ import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.LongByReference
-import com.sun.jna.ptr.PointerByReference
 
 @Structure.FieldOrder("minimum", "maximum", "step")
 open class SoapySDRRange(p: Pointer? = null) : Structure(p) {
@@ -31,7 +30,7 @@ open class SoapySDRKwargs : Structure() {
  */
 interface SoapyCLibrary : Library {
     fun SoapySDRDevice_makeStrArgs(args: String): Pointer?
-    fun SoapySDRDevice_unmake(device: Pointer): Int
+    fun SoapySDRDevice_unmake(device: Pointer)
     fun SoapySDRDevice_lastError(): Pointer?
     fun SoapySDR_free(ptr: Pointer)
     fun SoapySDRStrings_clear(elems: Pointer, length: Long)
@@ -42,13 +41,13 @@ interface SoapyCLibrary : Library {
     fun SoapySDRDevice_getHardwareInfo(device: Pointer): SoapySDRKwargs.ByValue
 
     fun SoapySDRDevice_listAntennas(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
-    fun SoapySDRDevice_getFrequencyRange(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
-    fun SoapySDRDevice_listSampleRates(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
-    fun SoapySDRDevice_getSampleRateRange(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
+    fun SoapySDRDevice_getFrequencyRange(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
+    fun SoapySDRDevice_listSampleRates(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
+    fun SoapySDRDevice_getSampleRateRange(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
     fun SoapySDRDevice_getGainRange(device: Pointer, direction: Int, channel: Int): SoapySDRRange.ByValue
-    fun SoapySDRDevice_listGains(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
+    fun SoapySDRDevice_listGains(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
     fun SoapySDRDevice_getGainElementRange(device: Pointer, direction: Int, channel: Int, name: String): SoapySDRRange.ByValue
-    fun SoapySDRDevice_getStreamFormats(device: Pointer, direction: Int, channel: Int, length: IntByReference): Pointer?
+    fun SoapySDRDevice_getStreamFormats(device: Pointer, direction: Int, channel: Int, length: LongByReference): Pointer?
 
     fun SoapySDRDevice_setFrequency(device: Pointer, direction: Int, channel: Int, frequency: Double, args: SoapySDRKwargs): Int
     fun SoapySDRDevice_getFrequency(device: Pointer, direction: Int, channel: Int): Double
@@ -62,7 +61,7 @@ interface SoapyCLibrary : Library {
 
     fun SoapySDRDevice_setupStream(
         device: Pointer, direction: Int, format: String, channels: IntArray,
-        numChans: Int, args: SoapySDRKwargs.ByValue
+        numChans: Int, args: SoapySDRKwargs
     ): Pointer?
     fun SoapySDRDevice_activateStream(device: Pointer, stream: Pointer, flags: Int, timeNs: Long, numElems: Int): Int
     fun SoapySDRDevice_readStream(
