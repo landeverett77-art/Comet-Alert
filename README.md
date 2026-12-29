@@ -69,9 +69,15 @@ driver files are not Android drivers and must never be packaged in the APK.
   material; excluded from the Android Docker build context where appropriate.
 
 The earlier `github-automation-android` repository contains an older Comet
-Alert prototype using OSMDroid. The current Comet Alert app uses Google Maps
-and is the canonical application source. The older prototype is retained as
-a migration reference, not merged over the newer implementation.
+Alert prototype using OSMDroid. Its distance-sensitive BLE audio cue has been
+ported into the canonical app as an independent, lifecycle-managed audio
+component. The current app already has the stronger Google Maps dashboard,
+BLE lifecycle handling, notifications, camera/status monitoring, and Docker-
+based CI, so those older implementations were not copied over. The OSMDroid
+map and its phone-location marker behavior were intentionally not ported; BLE
+RSSI does not provide a beacon's GPS position or bearing. See
+[`docs/migrations/github-automation-android.md`](docs/migrations/github-automation-android.md)
+for the migration inventory and source-repository retirement checklist.
 
 ## CI
 

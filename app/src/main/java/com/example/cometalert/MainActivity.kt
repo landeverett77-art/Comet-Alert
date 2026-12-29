@@ -22,6 +22,8 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +36,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var stationButton: Button
     private lateinit var pauseButton: Button
     private lateinit var holdButton: Button
+    private lateinit var audioOutputStatusView: TextView
 
     private var currentLocation: LatLng? = null
     private var googleMap: GoogleMap? = null
@@ -75,6 +79,58 @@ class MainActivity : Activity() {
     private var locationListener: LocationListener? = null
     private var scanner: BluetoothLeScanner? = null
     private var toneGenerator: ToneGenerator? = null
+    // Monitoring is opt-in. OFF leaves Android audio routing and app alerts untouched.
+    private var audioDeviceMonitoringEnabled = false
+    private var audioDeviceCallbackRegistered = false
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            if (!audioDeviceMonitoringEnabled) return
+            val outputs = addedDevices.filter { it.isSink }
+            if (outputs.isEmpty()) return
+            val details = outputs.joinToString { describeAudioOutput(it) }
+            runOnUiThread {
+                if (audioDeviceMonitoringEnabled) {
+                    audioOutputStatusView.text = "AUDIO OUTPUT CONNECTED • $details"
+                }
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            if (!audioDeviceMonitoringEnabled) return
+            val outputs = removedDevices.filter { it.isSink }
+            if (outputs.isEmpty()) return
+            val details = outputs.joinToString { describeAudioOutput(it) }
+            runOnUiThread {
+                if (audioDeviceMonitoringEnabled) {
+                    audioOutputStatusView.text = "AUDIO OUTPUT DISCONNECTED • $details"
+                }
+            }
+        }
+    }
+
+    private fun describeAudioOutput(device: AudioDeviceInfo): String {
+        val name = device.productName?.toString()?.takeIf(String::isNotBlank) ?: "Unnamed audio device"
+        val kind = when (device.type) {
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "USB AUDIO • USB-C/USB HOST AUDIO ENDPOINT"
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "WIRED HEADPHONES"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER -> "BLUETOOTH AUDIO"
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "BUILT-IN AUDIO"
+            else -> "AUDIO OUTPUT • TYPE " + device.type
+        }
+        val capabilities = buildList {
+            if (device.channelCounts.isNotEmpty()) add(device.channelCounts.maxOrNull().toString() + " channel(s)")
+            if (device.sampleRates.isNotEmpty()) add(device.sampleRates.distinct().joinToString("/") + " Hz")
+        }.joinToString(" • ")
+        return listOf(name, kind, capabilities).filter { it.isNotBlank() }.joinToString(" • ")
+    }
+    private var proximityAudio: ProximityAudio? = null
     private var notificationPermissionRequested = false
     private var locationMarker: Marker? = null
     private var cameraMonitor: CameraMonitor? = null
@@ -108,6 +164,8 @@ class MainActivity : Activity() {
         override fun onScanFailed(errorCode: Int) {
             ui.post {
                 scanActive = false
+                proximityAudio?.stop()
+                proximityAudio = null
                 statusView.text = "BLE SCAN ERROR • " + errorCode
                 detailView.text = "Check Bluetooth availability and app permissions."
                 updateControls()
@@ -356,6 +414,33 @@ class MainActivity : Activity() {
             })
         }
 
+        audioOutputStatusView = TextView(this).apply {
+            text = "AUDIO OUTPUT MONITOR • OFF • ANDROID AUDIO UNCHANGED"
+            textSize = 11f
+            setTextColor(0xFF93C5FD.toInt())
+            setPadding(12, 6, 12, 6)
+        }
+        val audioOutputSwitch = Switch(this).apply {
+            text = "USB-C / AUDIO DEVICE MONITOR"
+            isChecked = audioDeviceMonitoringEnabled
+            setTextColor(0xFFB9E8FF.toInt())
+            setPadding(12, 8, 12, 8)
+            setOnCheckedChangeListener { _, enabled ->
+                audioDeviceMonitoringEnabled = enabled
+                if (enabled) {
+                    if (activityVisible) {
+                        registerAudioDeviceMonitoring()
+                    } else {
+                        audioOutputStatusView.text = "AUDIO OUTPUT MONITOR • ON • STARTS WHEN APP RESUMES"
+                    }
+                } else {
+                    unregisterAudioDeviceMonitoring()
+                    audioOutputStatusView.text =
+                        "AUDIO OUTPUT MONITOR • OFF • NO DEVICE CALLBACKS • AUDIO UNINTERRUPTED"
+                }
+            }
+        }
+
         val bandButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -525,6 +610,8 @@ class MainActivity : Activity() {
             addView(detailView)
             addView(monitorView)
             addView(linkView)
+            addView(audioOutputSwitch)
+            addView(audioOutputStatusView)
             addView(rangeLabel)
             addView(rangeKnob)
             addView(lightRow)
@@ -599,6 +686,7 @@ class MainActivity : Activity() {
         super.onResume()
         map.onResume()
         activityVisible = true
+        if (audioDeviceMonitoringEnabled) registerAudioDeviceMonitoring()
         if (stationEnabled) startCameraMonitor()
         if (stationEnabled && hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
@@ -608,6 +696,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
+        unregisterAudioDeviceMonitoring()
         ui.removeCallbacks(refreshRunnable)
         stopMonitoringResources()
         map.onPause()
@@ -623,9 +712,41 @@ class MainActivity : Activity() {
         map.onDestroy()
         cameraMonitor?.stop()
         cameraMonitor = null
+        unregisterAudioDeviceMonitoring()
         stopMonitoringResources()
         ui.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    private fun registerAudioDeviceMonitoring() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || audioDeviceCallbackRegistered) return
+        try {
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, ui)
+            audioDeviceCallbackRegistered = true
+            val currentUsbAudio = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .filter {
+                    it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                        it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+                }
+            audioOutputStatusView.text = if (currentUsbAudio.isEmpty()) {
+                "AUDIO OUTPUT MONITOR • ON • NO USB AUDIO ENDPOINT DETECTED"
+            } else {
+                "USB AUDIO DETECTED • " + currentUsbAudio.joinToString { describeAudioOutput(it) }
+            }
+        } catch (_: RuntimeException) {
+            audioOutputStatusView.text = "AUDIO OUTPUT MONITOR • UNAVAILABLE ON THIS DEVICE"
+        }
+    }
+
+    private fun unregisterAudioDeviceMonitoring() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !audioDeviceCallbackRegistered) return
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: RuntimeException) {
+            // Callback cleanup must not interrupt BLE or location monitoring.
+        } finally {
+            audioDeviceCallbackRegistered = false
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -686,6 +807,7 @@ class MainActivity : Activity() {
                 scanCallback
             )
             scanActive = true
+            startProximityAudio()
             statusView.text = "SCANNING • " + selectedBand + " CATEGORY"
         } catch (_: SecurityException) {
             statusView.text = "BLUETOOTH PERMISSION REQUIRED"
@@ -696,12 +818,26 @@ class MainActivity : Activity() {
     }
 
     @SuppressLint("MissingPermission")
+    private fun startProximityAudio() {
+        if (proximityAudio != null) return
+        val audio = ProximityAudio {
+            val now = System.currentTimeMillis()
+            targets.values.asSequence()
+                .filter { now - it.seenAt <= 6_000L }
+                .minOfOrNull { it.meters }
+        }
+        proximityAudio = audio
+        audio.start()
+    }
+
     private fun stopBleScan() {
         try {
             if (scanActive) runCatching { scanner?.stopScan(scanCallback) }
         } finally {
             scanActive = false
             scanner = null
+            proximityAudio?.stop()
+            proximityAudio = null
             updateControls()
         }
     }
