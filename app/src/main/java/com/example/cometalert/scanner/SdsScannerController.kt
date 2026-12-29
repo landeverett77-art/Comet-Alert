@@ -232,7 +232,7 @@ class SdsScannerController(private val context: Context) : Closeable {
     fun previousChannel() = enqueue { sendNow("PRV") }
 
     private fun enqueue(action: () -> Unit) = commands.execute {
-        try { if (!state.connected) error("Scanner is not connected."); action() }
+        try { if (!state.connected) error("Scanner is not connected."); check(!waterfallBusExclusive) { "Scanner command bus is owned by Waterfall." }; action() }
         catch (t: Throwable) { listener?.onError(t.message ?: t.javaClass.simpleName) }
     }
 
@@ -347,6 +347,11 @@ class SdsScannerController(private val context: Context) : Closeable {
     }
     @Synchronized private fun closeTransport() {
         running = false
+        waterfallBusExclusive = false
+        telemetryEnabled = false
+        resumeTelemetryAfterWaterfall = false
+        udpXmlReassembler.reset()
+        udpLineReassembler.reset()
         try { serial?.close() } catch (_: Throwable) { }
         serial = null
         try { socket?.close() } catch (_: Throwable) { }
