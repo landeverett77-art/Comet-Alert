@@ -1,0 +1,113 @@
+package com.example.cometalert.sdr.embedded
+
+import android.location.Location
+import android.os.SystemClock
+import java.nio.ByteOrder
+import kotlin.math.log10
+import kotlin.math.sqrt
+
+/** A user-configured receive-only frequency watch associated with an explicit geofence. */
+data class ProximityWatchTarget(
+    val id: String,
+    val label: String,
+    val centerFreqHz: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Float,
+    val squelchThresholdDbfs: Float = -45.0f
+) {
+    init {
+        require(id.isNotBlank())
+        require(centerFreqHz > 0L)
+        require(latitude.isFinite() && latitude in -90.0..90.0)
+        require(longitude.isFinite() && longitude in -180.0..180.0)
+        require(radiusMeters.isFinite() && radiusMeters > 0f)
+        require(squelchThresholdDbfs.isFinite() && squelchThresholdDbfs in -120f..0f)
+    }
+}
+
+data class ProximityListenAlert(
+    val target: ProximityWatchTarget,
+    val measuredDbfs: Float,
+    val distanceMeters: Float,
+    val timestampNs: Long,
+    val sequence: Long
+)
+
+/**
+ * Evaluates normalized RF power from SDRI CS16 frames. This is an energy/squelch
+ * detector, not a demodulator or transmitter identifier. Call from one serialized
+ * stream collector; instantiate one monitor per watch target.
+ */
+class ProximitySignalMonitor(
+    private val holdOpenMs: Long = 1_500L,
+    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() }
+) {
+    private var lastAboveThresholdMs = 0L
+    private var squelchOpen = false
+
+    init { require(holdOpenMs >= 0L) }
+
+    fun evaluate(
+        frame: SdriFrameDecoder.Frame,
+        target: ProximityWatchTarget,
+        currentLocation: Location?
+    ): ProximityListenAlert? {
+        if (frame.format != SdriFrameDecoder.SampleFormat.CS16 ||
+            !frame.retuneSettled || frame.overflow ||
+            frame.centerFreqHz != target.centerFreqHz
+        ) return null
+
+        val location = currentLocation ?: return null
+        val distance = FloatArray(1)
+        Location.distanceBetween(
+            location.latitude, location.longitude,
+            target.latitude, target.longitude, distance
+        )
+        val distanceMeters = distance[0]
+        if (!distanceMeters.isFinite() || distanceMeters > target.radiusMeters) {
+            reset()
+            return null
+        }
+
+        val dbfs = computeCs16RmsDbfs(frame)
+        val now = clockMs()
+        if (dbfs >= target.squelchThresholdDbfs) {
+            val risingEdge = !squelchOpen
+            squelchOpen = true
+            lastAboveThresholdMs = now
+            return if (risingEdge) ProximityListenAlert(
+                target = target,
+                measuredDbfs = dbfs,
+                distanceMeters = distanceMeters,
+                timestampNs = frame.timestampNs,
+                sequence = frame.sequence
+            ) else null
+        }
+
+        if (squelchOpen && now - lastAboveThresholdMs >= holdOpenMs) {
+            squelchOpen = false
+        }
+        return null
+    }
+
+    fun reset() {
+        squelchOpen = false
+        lastAboveThresholdMs = 0L
+    }
+
+    private fun computeCs16RmsDbfs(frame: SdriFrameDecoder.Frame): Float {
+        val iq = frame.payload.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        val sampleCount = iq.remaining() / 4
+        if (sampleCount <= 0) return -120f
+
+        var sumSquares = 0.0
+        repeat(sampleCount) {
+            val i = iq.short.toDouble() / 32768.0
+            val q = iq.short.toDouble() / 32768.0
+            sumSquares += i * i + q * q
+        }
+        val rms = sqrt(sumSquares / sampleCount).coerceAtLeast(1e-6)
+        return (20.0 * log10(rms)).toFloat().coerceIn(-120f, 3.01f)
+    }
+}
