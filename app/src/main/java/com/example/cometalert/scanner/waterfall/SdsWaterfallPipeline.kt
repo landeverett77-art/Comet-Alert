@@ -84,8 +84,8 @@ class SdsWaterfallPipeline(
         check(state == WaterfallLifecycleState.INACTIVE) { "Waterfall lifecycle is already active." }
 
         // Acquire exclusive scanner bus before any WTR/WTP or sweep command is sent.
-        commands.suspendStatusPolling()
         try {
+            commands.suspendStatusPolling()
             commands.enterWaterfallMode()
             val status = commands.getStatus()
             check(status.active) { "Scanner did not confirm Waterfall screen/mode." }
