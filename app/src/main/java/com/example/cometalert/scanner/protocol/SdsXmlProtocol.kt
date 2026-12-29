@@ -65,7 +65,7 @@ class SdsXmlResponseAssembler(
             return SdsXmlDocument(command,node,xml)
         }catch(e:SdsXmlProtocolException){throw e}catch(e:Exception){
             val close="</"+roots[command]+">"
-            if(xml.contains(close,true)||xml.trimEnd().endsWith("/>"))throw SdsXmlProtocolException("Malformed $command XML.",e)
+            if(xml.contains(close,true))throw SdsXmlProtocolException("Malformed $command XML.",e)
             return null
         }
     }
