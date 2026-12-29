@@ -1,9 +1,7 @@
 # Multi-band IQ scanner
 
 The Android DSP layer consumes normalized complex IQ frames from a receive-only
-wireless SDR gateway through the `RemoteIqSource` interface. A gateway adapter
-must supply frames with the actual settled center frequency, sample rate,
-sequence, settled flag, and overflow flag from the SDRI header.
+wireless SDR gateway through the `RemoteIqSource` interface.
 
 ## Processing
 
@@ -21,13 +19,50 @@ sequence, settled flag, and overflow flag from the SDRI header.
   an optional 76–108 MHz receiver and is not used as a substitute for VHF/UHF
   broadband reception.
 
-## Important integration boundary
+## Wireless gateway adapter
 
-This commit deliberately defines `RemoteIqSource` rather than pretending the
-existing text-command WebSocket client already exposes binary IQ frames.
-The authenticated gateway streaming adapter must implement this interface
-using the gateway's actual lease/session and binary-frame protocol. Do not
-connect to the loopback USB daemon or add Android USB/NDK dongle support.
+`RemoteGatewayIqSource` implements the interface using the gateway's HTTPS
+control API and WSS IQ stream:
+
+1. It creates an authenticated `POST /v1/session` RX lease for the configured
+   device and CS16 (default) or CF32 sample format.
+2. It sends authenticated `POST /v1/rx/tune` requests with the device ID,
+   center frequency and sample rate.
+3. It connects to `/v1/rx/stream?leaseId=...` using the
+   `comet-alert-rx-iq-v1` WebSocket subprotocol.
+4. It validates the four-byte big-endian header length, JSON metadata and
+   payload size; decodes little-endian CS16 or CF32 samples into normalized
+   interleaved float IQ; and rejects invalid/non-finite frames.
+5. It marks frames unsettled for the configured tune-settle interval and marks
+   overflow when the gateway's cumulative `droppedFrames` counter increases.
+
+The adapter requires an HTTPS base URL and a caller-owned OkHttp client with
+normal hostname verification and an explicitly configured trust policy (for
+example, the deployment's private CA or certificate pinning). It does not
+install a permissive trust manager, disable TLS validation, or shut down the
+caller's shared OkHttp client. The bearer-token supplier should return a
+current short-lived `sdr:rx` token scoped to the configured device.
+
+The current gateway protocol creates leases for 10–300 seconds and does not
+expose a lease-renewal endpoint. The adapter renews a lease when a later tune
+operation occurs near expiry; an uninterrupted stream is not yet guaranteed
+to renew its lease automatically. The gateway server currently validates the
+lease at WebSocket connection time. Treat reconnection/lease renewal as an
+operational limitation until the server adds explicit renewal and stream
+lifecycle tests.
+
+## Important boundaries
+
+This is a wireless gateway path only. Do not connect to the loopback USB daemon
+or add Android USB/NDK dongle support. The gateway's binary stream is distinct
+from the existing text-command client.
+
+The gateway's current IQ header does not include a hardware-settled flag.
+The Android adapter therefore derives a conservative settled flag from the
+last successful tune time; this is a client-side settling delay, not proof
+that the physical receiver reported lock. Likewise, the gateway's
+`droppedFrames` counter indicates transport/backend drops, not necessarily
+hardware FIFO overflow.
 
 ## Frequency and regulatory notes
 
