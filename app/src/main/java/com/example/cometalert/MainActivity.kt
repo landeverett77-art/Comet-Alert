@@ -373,6 +373,21 @@ class MainActivity : Activity() {
                 addView(frequencyDial, LinearLayout.LayoutParams(116, 148))
             }
             addView(faceRow, LinearLayout.LayoutParams(-1, 184))
+            val mainScanButton = Button(this@MainActivity).apply {
+                text = "SCAN"
+                textSize = 18f
+                isAllCaps = true
+                setTextColor(0xFF061426.toInt())
+                setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF67E8F9.toInt()))
+                minHeight = 56
+                setOnClickListener {
+                    pauseButton.performClick()
+                    text = if (scanningPaused) "RESUME SCAN" else "SCAN"
+                }
+            }
+            addView(mainScanButton, LinearLayout.LayoutParams(-1, 58).apply {
+                setMargins(28, 6, 28, 8)
+            })
             addView(modulationRow)
             addView(squelchSlider)
             addView(gainSlider)
@@ -519,7 +534,6 @@ Connect a supported managed switch or powered-device telemetry source to display
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(stationButton, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(pauseButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
         }
