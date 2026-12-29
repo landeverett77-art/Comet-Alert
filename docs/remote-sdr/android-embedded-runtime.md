@@ -50,16 +50,24 @@ guess RTL-SDR, HackRF, Airspy, or another hardware driver.
 
 ## Bench verification
 
-### Uniden serial identity/status smoke test
+### Uniden SDS identity and status verification
 
-The read-only serial smoke test sends the scanner query commands `MDL`, `VER`, `GSI`, and `PSI` at 115200 baud. It does not send Waterfall entry, tuning, memory-write, or transmit commands.
+The read-only verifier checks the scanner's response envelopes for `MDL`, `VER`, `GSI`, and `PSI`. It validates the XML body returned by GSI/PSI and reports the `V_Screen` attribute when present. It does not send Waterfall entry, tuning, memory-write, or transmit commands.
+
+Serial connection:
 
 ```bash
 python -m pip install pyserial
-python scripts/verify_uniden_serial.py --port /dev/ttyACM0
+python scripts/verify_uniden_serial.py --serial /dev/ttyACM0
 ```
 
-On Windows, pass the assigned `COMx` port; on macOS, pass the `/dev/cu.usbmodem*` device. The script prints each raw ASCII response and reports an empty response distinctly. Run only against a scanner whose serial command set documents these query commands.
+SDS200 UDP connection:
+
+```bash
+python scripts/verify_uniden_serial.py --udp-host 192.0.2.10 --udp-port 50536
+```
+
+Use the actual scanner IP and assigned serial device. On Windows, use the assigned `COMx` port; on macOS, use the `/dev/cu.usbmodem*` device. Defaults are 115200 baud, 0.25-second serial settle time, and a 1-second UDP timeout. A valid transport response must include the expected command envelope; GSI and PSI must contain well-formed XML. No response or malformed response is reported as a verification failure.
 
 ### Start the local native adapter
 
