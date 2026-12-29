@@ -82,14 +82,19 @@ class MultiBandVhfUhfScanner(
 
 
     /**
-     * Northwestern Ontario receive-only emergency/road/weather scan bank.
-     * CB Channel 9 is the highest-priority channel and is fixed at 27.065 MHz.
+     * Northwestern Ontario CB Channel 9-only emergency monitor.
+     * This preset intentionally contains no other channels.
      */
     fun northwesternOntarioEmergencyScanBank(): List<ScanChannel> = listOf(
-        ScanChannel("cb-9", "CB Ch 9 (Emergency)", 27_065_000L, RfBand.HF_CB_AM, DemodulationMode.AM, -46.0f, priority = 0),
-        ScanChannel("cb-19", "CB Ch 19 (Hwy 17 Road/Trucker)", 27_185_000L, RfBand.HF_CB_AM, DemodulationMode.AM, -48.0f, priority = 1),
-        ScanChannel("mar-16", "Marine Ch 16 Distress (Lake of the Woods)", 156_800_000L, RfBand.VHF_PUBLIC, DemodulationMode.NBFM, -45.0f, priority = 0),
-        ScanChannel("wx-1", "Environment Canada Weatheradio WX1", 162_550_000L, RfBand.VHF_PUBLIC, DemodulationMode.NBFM, -48.0f, priority = 2)
+        ScanChannel(
+            id = "cb-9",
+            label = "CB Ch 9 (Emergency)",
+            freqHz = 27_065_000L,
+            band = RfBand.HF_CB_AM,
+            mode = DemodulationMode.AM,
+            squelchDbfs = -46.0f,
+            priority = 0
+        )
     )
 
     fun startScanning(
