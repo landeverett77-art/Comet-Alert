@@ -23,13 +23,18 @@ data class VerifiedWaterfallProtocolProfile(
     val centerFrequencyHz: LongRange,
     val spanHz: LongRange,
     val stepHz: LongRange,
-    val gain: IntRange
+    val gain: IntRange,
+    val remoteCommandSpecRevision: String = "2.00"
 ) {
     fun requireVerified() {
         require(model != SdsModel.UNKNOWN) { "Waterfall profile must name a supported scanner model." }
         check(paidWaterfallKeyActive) { "Waterfall upgrade key is not verified as active on this scanner." }
         check(evidenceReference.isNotBlank()) { "Waterfall profile requires a raw trace evidence reference." }
         check(firmwareVersion.isNotBlank()) { "Waterfall profile requires an exact scanner firmware version." }
+        val specParts = remoteCommandSpecRevision.split(".")
+        val specMajor = specParts.getOrNull(0)?.toIntOrNull() ?: error("Invalid remote-command specification revision.")
+        val specMinor = specParts.getOrNull(1)?.toIntOrNull() ?: error("Invalid remote-command specification revision.")
+        check(specMajor > 2 || (specMajor == 2 && specMinor >= 0)) { "Waterfall requires Remote Command Specification V2.00 or newer." }
         (listOf(enterCommand, exitCommand, statusCommand, frameRequestCommand) + startPublicationCommands + stopPublicationCommands).forEach {
             require(it.matches(Regex("[A-Z]{3}(,[A-Z0-9._-]+)*"))) { "Invalid verified Waterfall command." }
         }
