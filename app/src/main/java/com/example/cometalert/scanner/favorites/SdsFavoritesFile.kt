@@ -61,8 +61,7 @@ data class SdsGltFavorites(val rootAttributes:Map<String,String>,val records:Lis
 object SdsGltFavoritesParser {
     fun parse(document:com.example.cometalert.scanner.protocol.SdsXmlDocument):SdsGltFavorites {
         require(document.command=="GLT" && document.root.name=="GLT") { "Expected GLT Favorites response." }
-        val records=document.root.descendants("*")
-        // Preserve all descendants in wire order; wildcard traversal is implemented locally.
+        // Preserve all descendants in wire order, including unknown tags.
         val all=mutableListOf<SdsGltRecord>()
         fun visit(node:com.example.cometalert.scanner.protocol.SdsXmlNode) {
             node.children.forEach { child -> all+=SdsGltRecord(child.name,child.attributes);visit(child) }
