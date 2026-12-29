@@ -22,8 +22,9 @@ class JnaSoapyRxNativeBridge(
         Pointer.nativeValue(lib.SoapySDRDevice_makeStrArgs(args)
             ?: error("SoapySDR device creation failed: ${lastError()}"))
 
-    override fun unmakeDevice(deviceHandle: Long) =
-        checkStatus(lib.SoapySDRDevice_unmake(Pointer(deviceHandle)), "unmake")
+    override fun unmakeDevice(deviceHandle: Long) {
+        lib.SoapySDRDevice_unmake(Pointer(deviceHandle))
+    }
 
     override fun getDriverKey(deviceHandle: Long) =
         lib.SoapySDRDevice_getDriverKey(Pointer(deviceHandle))?.getString(0) ?: "unknown"
