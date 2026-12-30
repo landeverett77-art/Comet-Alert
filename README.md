@@ -81,3 +81,6 @@ a migration reference, not merged over the newer implementation.
 GitHub Actions builds the Android APK using Docker Compose and uploads the
 artifact. A successful workflow run is required before treating a commit as
 build-verified.
+
+### Capability and connection status
+Cellular telemetry checks telephony/radio hardware support and SIM/eSIM readiness before requesting measurements. Unsupported hardware, absent or restricted SIM, missing permissions, and no LTE/5G cell records are reported with explicit unavailable/not-connected guidance. Missing LTE or 5G NR records are labelled independently when the other technology is available. SDS200 network control remains a separate private-LAN feature; no USB dongle support is implied.
