@@ -8,6 +8,7 @@ prototypes as integration sources.
 ## Android app
 
 - Native Kotlin Android application (`app/`).
+- SDS200 scanner control over a trusted private LAN; the Android app does not include USB-dongle or USB-serial support.
 - BLE scanning and proximity estimates with alert, audio, vibration, and
   notification feedback.
 - GPS location tracking and map markers.
