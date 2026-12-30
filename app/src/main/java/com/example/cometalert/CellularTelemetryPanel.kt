@@ -60,7 +60,8 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
         }
         val pm = context.packageManager
         if (!pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) ||
-            !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS) ||
+            (Build.VERSION.SDK_INT >= 33 &&
+                !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)) ||
             telephony.phoneType == TelephonyManager.PHONE_TYPE_NONE
         ) {
             showStatus("UNAVAILABLE • This phone has no supported cellular modem/radio for LTE or 5G telemetry.")
