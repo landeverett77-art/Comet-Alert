@@ -1,11 +1,8 @@
 package com.example.cometalert.scanner
 
 import android.app.Activity
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import com.example.cometalert.scanner.favorites.SdsFavoritesFile
 import com.example.cometalert.scanner.audio.Sds200AudioPipeline
@@ -26,8 +23,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.File
-import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -35,16 +30,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.hoho.android.usbserial.driver.UsbSerialProber
 
-/** Scanner console for native USB and SDS200 private-LAN control. */
+/** Wireless scanner console for SDS200 private-LAN control. */
 class ScannerActivity : Activity() {
     private lateinit var controller: SdsScannerController
     private lateinit var status: TextView
     private lateinit var details: TextView
     private lateinit var hostInput: EditText
-    private var pendingUsbIndex = 0
-    private var receiverRegistered = false
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var audioSession: Sds200RtspAudioSession? = null
     private var audioCollector: Job? = null
@@ -56,16 +48,6 @@ class ScannerActivity : Activity() {
     private lateinit var waterfallSpan: EditText
     private lateinit var waterfallStep: EditText
     private lateinit var waterfallGain: EditText
-
-    private val usbPermissionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION_USB_PERMISSION) return
-            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-            if (granted) controller.connectUsb(pendingUsbIndex)
-            else status.text = "USB ACCESS DENIED • approve the Android device prompt to connect"
-            unregisterUsbReceiver()
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,7 +65,7 @@ class ScannerActivity : Activity() {
 
     private fun buildUi() {
         status = TextView(this).apply { text = "SCANNER DISCONNECTED"; textSize = 16f; setTextColor(0xFF67E8F9.toInt()); setPadding(12, 12, 12, 12) }
-        details = TextView(this).apply { text = "Native SDS scanner control • USB or SDS200 LAN"; setTextColor(0xFFE2E8F0.toInt()); setPadding(12, 8, 12, 8) }
+        details = TextView(this).apply { text = "Native SDS200 private-LAN scanner control"; setTextColor(0xFFE2E8F0.toInt()); setPadding(12, 8, 12, 8) }
         hostInput = EditText(this).apply { hint = "SDS200 IP address"; setSingleLine(true); setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF94A3B8.toInt()) }
         waterfallCenter = numericInput("Waterfall center frequency (Hz)", "155000000")
         waterfallSpan = numericInput("Waterfall span (Hz)", "2000000")
@@ -96,7 +78,6 @@ class ScannerActivity : Activity() {
             addView(TextView(this@ScannerActivity).apply { text = "COMET ALERT / SCANNER"; textSize = 20f; setTextColor(0xFF67E8F9.toInt()) })
             addView(status)
             addView(details)
-            addView(actionButton("CONNECT USB SCANNER") { requestUsbConnection() })
             addView(hostInput)
             addView(actionButton("CONNECT SDS200 ON PRIVATE LAN") { controller.connectSds200Lan(hostInput.text.toString()) })
             addView(actionButton("START SDS200 AUDIO / WAV RECORDING") { startAudioRecording() })
@@ -288,27 +269,6 @@ class ScannerActivity : Activity() {
         }
     }
 
-    private fun requestUsbConnection() {
-        val manager = getSystemService(Context.USB_SERVICE) as UsbManager
-        val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager)
-        if (drivers.isEmpty()) { status.text = "NO SUPPORTED USB SERIAL DEVICE DETECTED"; return }
-        pendingUsbIndex = 0
-        val device = drivers[pendingUsbIndex].device
-        if (manager.hasPermission(device)) { controller.connectUsb(pendingUsbIndex); return }
-        val filter = IntentFilter(ACTION_USB_PERMISSION)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbPermissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(usbPermissionReceiver, filter)
-        receiverRegistered = true
-        val intent = PendingIntent.getBroadcast(this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-        manager.requestPermission(device, intent)
-        status.text = "WAITING FOR ANDROID USB PERMISSION"
-    }
-
-    private fun unregisterUsbReceiver() {
-        if (receiverRegistered) { runCatching { unregisterReceiver(usbPermissionReceiver) }; receiverRegistered = false }
-    }
-
     override fun onDestroy() {
         unregisterUsbReceiver()
         val activeWaterfall = waterfallPipeline
@@ -333,7 +293,6 @@ class ScannerActivity : Activity() {
     }
 
     private companion object {
-        const val ACTION_USB_PERMISSION = "com.example.cometalert.USB_PERMISSION"
         const val REQUEST_FAVORITES = 4102
     }
 }
