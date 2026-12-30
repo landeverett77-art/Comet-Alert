@@ -8,10 +8,13 @@ prototypes as integration sources.
 ## Android app
 
 - Native Kotlin Android application (`app/`).
+- SDS200 scanner control over a trusted private LAN; the Android app does not include USB-dongle or USB-serial support.
 - BLE scanning and proximity estimates with alert, audio, vibration, and
   notification feedback.
 - GPS location tracking and map markers.
+- Live LTE/5G NR modem telemetry through Android `TelephonyManager`: carrier/network type, RSRP, RSRQ, SINR, EARFCN/NR-ARFCN, PCI, serving-cell state, and sample age when the modem exposes them. Requires runtime precise-location permission and Android 10+ for detailed cell measurements. Carrier and data-network labels additionally use Android's basic phone-state permission (or READ_PHONE_STATE on older Android versions); denial leaves those labels unavailable without disabling cell-signal measurements.
 - Google Maps with Street, Satellite/Earth, and Terrain map modes.
+- Cellular telemetry checks Android telephony/radio feature flags and modem type before polling. It distinguishes unsupported hardware, absent/not-ready/restricted SIM states, missing permissions, and empty LTE/NR responses with clear unavailable or not-connected guidance. If one radio technology is reported but the other is not, the missing technology is labelled separately.
 - Camera/status endpoint monitoring with state-change alerts.
 - Android SDK 34, Gradle 8.7, JDK 17.
 
@@ -78,3 +81,6 @@ a migration reference, not merged over the newer implementation.
 GitHub Actions builds the Android APK using Docker Compose and uploads the
 artifact. A successful workflow run is required before treating a commit as
 build-verified.
+
+### Capability and connection status
+Cellular telemetry checks telephony/radio hardware support and SIM/eSIM readiness before requesting measurements. Unsupported hardware, absent or restricted SIM, missing permissions, and no LTE/5G cell records are reported with explicit unavailable/not-connected guidance. Missing LTE or 5G NR records are labelled independently when the other technology is available. SDS200 network control remains a separate private-LAN feature; no USB dongle support is implied.

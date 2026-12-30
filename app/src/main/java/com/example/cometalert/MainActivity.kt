@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var detailView: TextView
     private lateinit var bandView: TextView
+    private lateinit var cellularTelemetryPanel: CellularTelemetryPanel
     private lateinit var monitorView: TextView
     private lateinit var linkView: TextView
     private lateinit var rangeLabel: TextView
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
         buildDashboard(savedInstanceState)
         if (hasRequiredPermissions()) {
             beginMonitoringIfAllowed()
+            requestCellularPermissionIfNeeded()
             requestNotificationPermissionIfNeeded()
         } else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
     }
@@ -516,6 +518,7 @@ class MainActivity : Activity() {
             addView(holdButton, LinearLayout.LayoutParams(0, -2, 1f))
             addView(scannerButton, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        cellularTelemetryPanel = CellularTelemetryPanel(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF0F172A.toInt())
@@ -525,6 +528,7 @@ class MainActivity : Activity() {
             addView(detailView)
             addView(monitorView)
             addView(linkView)
+            addView(cellularTelemetryPanel)
             addView(rangeLabel)
             addView(rangeKnob)
             addView(lightRow)
@@ -565,6 +569,16 @@ class MainActivity : Activity() {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }
 
+    private fun cellularPhoneStatePermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_BASIC_PHONE_STATE"
+        else Manifest.permission.READ_PHONE_STATE
+
+    private fun requestCellularPermissionIfNeeded() {
+        val permission = cellularPhoneStatePermission()
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(permission), REQUEST_CELLULAR_PERMISSION)
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (notificationPermissionRequested) return
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -579,9 +593,12 @@ class MainActivity : Activity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_PERMISSIONS) {
+        if (requestCode == REQUEST_CELLULAR_PERMISSION) {
+            cellularTelemetryPanel.start()
+        } else if (requestCode == REQUEST_PERMISSIONS) {
             if (hasRequiredPermissions()) {
                 beginMonitoringIfAllowed()
+                requestCellularPermissionIfNeeded()
                 requestNotificationPermissionIfNeeded()
             } else {
                 statusView.text = "PERMISSIONS REQUIRED"
@@ -600,6 +617,7 @@ class MainActivity : Activity() {
         map.onResume()
         activityVisible = true
         if (stationEnabled) startCameraMonitor()
+        cellularTelemetryPanel.start()
         if (stationEnabled && hasRequiredPermissions()) beginMonitoringIfAllowed()
         ui.removeCallbacks(refreshRunnable)
         ui.post(refreshRunnable)
@@ -608,6 +626,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityVisible = false
         cameraMonitor?.stop()
+        cellularTelemetryPanel.stop()
         ui.removeCallbacks(refreshRunnable)
         stopMonitoringResources()
         map.onPause()
@@ -900,6 +919,7 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_PERMISSIONS = 100
         const val REQUEST_NOTIFICATIONS = 101
+        const val REQUEST_CELLULAR_PERMISSION = 102
         const val CHANNEL_ID = "comet_alert_proximity"
         const val NOTIFICATION_ID = 701
         const val WEBSITE_NOTIFICATION_ID = 702
