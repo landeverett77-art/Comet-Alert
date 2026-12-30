@@ -9,6 +9,10 @@ class SdsUdpXmlFragmentReassembler(
     private val timeoutMs: Long = 350L,
     private val maxBytes: Int = 1024 * 1024
 ) {
+    init {
+        require(timeoutMs > 0L) { "timeoutMs must be positive." }
+        require(maxBytes > 0) { "maxBytes must be positive." }
+    }
     private val roots = mapOf(
         "GSI" to "ScannerInfo", "PSI" to "ScannerInfo", "GLT" to "GLT",
         "AST" to "AST", "MSI" to "MSI"
@@ -31,7 +35,7 @@ class SdsUdpXmlFragmentReassembler(
      * an XML reply is incomplete, or completed protocol messages when the root closes.
      */
     @Synchronized
-    fun feed(fragment: String, nowMs: Long = System.currentTimeMillis()): List<String>? {
+    fun feed(fragment: String, nowMs: Long = android.os.SystemClock.elapsedRealtime()): List<String>? {
         if ((activeCommand != null || wire.isNotEmpty()) && nowMs - startedAt > timeoutMs) {
             reset()
             throw IllegalStateException("SDS UDP XML fragment timed out.")
