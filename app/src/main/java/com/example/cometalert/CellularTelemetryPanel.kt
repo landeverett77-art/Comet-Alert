@@ -58,9 +58,26 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
             showStatus("Detailed LTE/5G cell data requires Android 10 or later.")
             return
         }
-        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)) {
-            showStatus("This device does not expose cellular radio telemetry.")
+        val pm = context.packageManager
+        if (!pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) ||
+            !pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS) ||
+            telephony.phoneType == TelephonyManager.PHONE_TYPE_NONE
+        ) {
+            showStatus("UNAVAILABLE • This phone has no supported cellular modem/radio for LTE or 5G telemetry.")
             return
+        }
+        when (telephony.simState) {
+            TelephonyManager.SIM_STATE_ABSENT ->
+                return showStatus("NOT CONNECTED • No SIM/eSIM profile is available. Insert or enable a SIM to check the cellular network.")
+            TelephonyManager.SIM_STATE_NOT_READY,
+            TelephonyManager.SIM_STATE_UNKNOWN ->
+                return showStatus("NOT READY • The SIM/eSIM or cellular modem is not ready yet.")
+            TelephonyManager.SIM_STATE_PERM_DISABLED ->
+                return showStatus("UNAVAILABLE • The SIM is permanently disabled. Contact the mobile carrier.")
+            TelephonyManager.SIM_STATE_CARD_IO_ERROR ->
+                return showStatus("UNAVAILABLE • The SIM/eSIM could not be read.")
+            TelephonyManager.SIM_STATE_CARD_RESTRICTED ->
+                return showStatus("RESTRICTED • The SIM/eSIM is restricted by the carrier or device.")
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
@@ -118,8 +135,19 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
             }
         }.sortedWith(compareByDescending<CellSample> { it.registered }.thenByDescending { it.rsrp ?: -999 })
         if (samples.isEmpty()) {
-            showStatus("Carrier: " + carrier + "\nNetwork: " + network +
-                "\nNo LTE/5G cell measurements returned by Android.")
+            val simState = when (telephony.simState) {
+                TelephonyManager.SIM_STATE_READY -> "SIM/eSIM ready"
+                TelephonyManager.SIM_STATE_PIN_REQUIRED -> "SIM PIN required"
+                TelephonyManager.SIM_STATE_PUK_REQUIRED -> "SIM PUK required"
+                TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "SIM network-locked"
+                else -> "SIM state: " + telephony.simState
+            }
+            val networkHint = if (hasPhoneState) network else "unknown (phone-state permission not granted)"
+            showStatus("LTE / 5G NR • NOT CONNECTED OR NOT REPORTED\n" +
+                "Carrier: " + carrier + "\nNetwork: " + networkHint + "\n" + simState + "\n\n" +
+                "No LTE/5G cell records were returned. Check that the SIM/eSIM is enabled, " +
+                "airplane mode is off, and cellular service is available. This device, carrier, " +
+                "or current network may not expose LTE/5G measurements.")
             return
         }
         val now = SystemClock.elapsedRealtimeNanos()
@@ -135,7 +163,14 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
                 (s.channel?.toString() ?: "n/a") + " • PCI " + (s.pci?.toString() ?: "n/a") + "\n" +
                 "Sample age " + (age / 1000L) + "s • " + freshness
         }
-        readout.text = "Carrier: " + carrier + "\nNetwork: " + network + "\n\n" + rows.joinToString("\n\n")
+        val technologies = samples.map { it.tech }.toSet()
+        val technologyStatus = buildList {
+            if ("LTE" !in technologies) add("LTE: not connected / not reported")
+            if ("5G NR" !in technologies) add("5G NR: not connected / not reported")
+        }.joinToString("\n")
+        readout.text = "Carrier: " + carrier + "\nNetwork: " + network +
+            (if (technologyStatus.isNotEmpty()) "\n" + technologyStatus else "") +
+            "\n\n" + rows.joinToString("\n\n")
     }
     private fun showStatus(message: String) { readout.text = message }
     private fun networkTypeName(type: Int): String = when (type) {
