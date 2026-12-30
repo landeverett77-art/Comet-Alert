@@ -132,6 +132,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         createNotificationChannel()
         buildDashboard(savedInstanceState)
+        requestCellularPermissionIfNeeded()
         if (hasRequiredPermissions()) {
             beginMonitoringIfAllowed()
             requestNotificationPermissionIfNeeded()
@@ -568,6 +569,16 @@ class MainActivity : Activity() {
             ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
         }
 
+    private fun cellularPhoneStatePermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) "android.permission.READ_BASIC_PHONE_STATE"
+        else Manifest.permission.READ_PHONE_STATE
+
+    private fun requestCellularPermissionIfNeeded() {
+        val permission = cellularPhoneStatePermission()
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(permission), REQUEST_CELLULAR_PERMISSION)
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (notificationPermissionRequested) return
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -582,7 +593,9 @@ class MainActivity : Activity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_PERMISSIONS) {
+        if (requestCode == REQUEST_CELLULAR_PERMISSION) {
+            cellularTelemetryPanel.start()
+        } else if (requestCode == REQUEST_PERMISSIONS) {
             if (hasRequiredPermissions()) {
                 beginMonitoringIfAllowed()
                 requestNotificationPermissionIfNeeded()
@@ -905,6 +918,7 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_PERMISSIONS = 100
         const val REQUEST_NOTIFICATIONS = 101
+        const val REQUEST_CELLULAR_PERMISSION = 102
         const val CHANNEL_ID = "comet_alert_proximity"
         const val NOTIFICATION_ID = 701
         const val WEBSITE_NOTIFICATION_ID = 702
