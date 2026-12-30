@@ -14,6 +14,7 @@ prototypes as integration sources.
 - GPS location tracking and map markers.
 - Live LTE/5G NR modem telemetry through Android `TelephonyManager`: carrier/network type, RSRP, RSRQ, SINR, EARFCN/NR-ARFCN, PCI, serving-cell state, and sample age when the modem exposes them. Requires runtime precise-location permission and Android 10+ for detailed cell measurements. Carrier and data-network labels additionally use Android's basic phone-state permission (or READ_PHONE_STATE on older Android versions); denial leaves those labels unavailable without disabling cell-signal measurements.
 - Google Maps with Street, Satellite/Earth, and Terrain map modes.
+- Cellular telemetry checks Android telephony/radio feature flags and modem type before polling. It distinguishes unsupported hardware, absent/not-ready/restricted SIM states, missing permissions, and empty LTE/NR responses with clear unavailable or not-connected guidance. If one radio technology is reported but the other is not, the missing technology is labelled separately.
 - Camera/status endpoint monitoring with state-change alerts.
 - Android SDK 34, Gradle 8.7, JDK 17.
 
