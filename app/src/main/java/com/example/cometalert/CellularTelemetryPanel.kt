@@ -78,9 +78,16 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
         }
     }
     private fun render(cells: List<CellInfo>) {
-        val carrier = runCatching { telephony.networkOperatorName.takeIf { it.isNotBlank() } }
-            .getOrNull() ?: "Carrier unavailable"
-        val network = runCatching { networkTypeName(telephony.dataNetworkType) }.getOrDefault("Unknown")
+        val phoneStatePermission = if (Build.VERSION.SDK_INT >= 33)
+            "android.permission.READ_BASIC_PHONE_STATE" else Manifest.permission.READ_PHONE_STATE
+        val hasPhoneState = ContextCompat.checkSelfPermission(context, phoneStatePermission) ==
+            PackageManager.PERMISSION_GRANTED
+        val carrier = if (hasPhoneState) runCatching {
+            telephony.networkOperatorName.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: "Carrier unavailable" else "Grant phone-state permission for carrier"
+        val network = if (hasPhoneState) runCatching {
+            networkTypeName(telephony.dataNetworkType)
+        }.getOrDefault("Unknown") else "Unknown • phone-state permission needed"
         val samples = cells.mapNotNull { info ->
             when (info) {
                 is CellInfoLte -> {
