@@ -1,7 +1,6 @@
 package com.example.cometalert.scanner
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.cometalert.scanner.favorites.SdsFavoritesFile
@@ -270,7 +269,6 @@ class ScannerActivity : Activity() {
     }
 
     override fun onDestroy() {
-        unregisterUsbReceiver()
         val activeWaterfall = waterfallPipeline
         waterfallPipeline = null
         waterfallCollector?.cancel()
