@@ -58,6 +58,10 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
             showStatus("Detailed LTE/5G cell data requires Android 10 or later.")
             return
         }
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_RADIO_ACCESS)) {
+            showStatus("This device does not expose cellular radio telemetry.")
+            return
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -94,9 +98,10 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
                     val id = info.cellIdentity
                     val signal = info.cellSignalStrength
                     val rsrp = signal.rsrp.takeUnless { it == CellInfo.UNAVAILABLE }
+                    val rsrq = signal.rsrq.takeUnless { it == CellInfo.UNAVAILABLE }
                     val rssnr = signal.rssnr.takeUnless { it == CellInfo.UNAVAILABLE }
                     CellSample("LTE", id.earfcn.takeUnless { it == CellInfo.UNAVAILABLE },
-                        id.pci.takeUnless { it == CellInfo.UNAVAILABLE }, rsrp,
+                        id.pci.takeUnless { it == CellInfo.UNAVAILABLE }, rsrp, rsrq,
                         rssnr?.div(10.0), info.isRegistered, info.timeStamp)
                 }
                 is CellInfoNr -> {
@@ -105,6 +110,7 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
                     CellSample("5G NR", id.nrarfcn.takeUnless { it == CellInfo.UNAVAILABLE },
                         id.pci.takeUnless { it == CellInfo.UNAVAILABLE },
                         signal.ssRsrp.takeUnless { it == CellInfo.UNAVAILABLE },
+                        signal.ssRsrq.takeUnless { it == CellInfo.UNAVAILABLE },
                         signal.ssSinr.takeUnless { it == CellInfo.UNAVAILABLE }?.toDouble(),
                         info.isRegistered, info.timeStamp)
                 }
@@ -121,10 +127,11 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
             val age = ((now - s.timestampNanos).coerceAtLeast(0L) / 1_000_000L)
             val freshness = if (age <= 30_000L) "fresh" else "STALE"
             val rsrp = s.rsrp?.let { it.toString() + " dBm" } ?: "n/a"
+            val rsrq = s.rsrq?.let { "$it dB" } ?: "n/a"
             val sinr = s.sinr?.let { String.format(Locale.US, "%.1f dB", it) } ?: "n/a"
             val channel = if (s.tech == "LTE") "EARFCN" else "NR-ARFCN"
             s.tech + " • " + (if (s.registered) "SERVING" else "NEIGHBOR") + "\n" +
-                "RSRP " + rsrp + " • SINR " + sinr + "\n" + channel + " " +
+                "RSRP " + rsrp + " • RSRQ " + rsrq + " • SINR " + sinr + "\n" + channel + " " +
                 (s.channel?.toString() ?: "n/a") + " • PCI " + (s.pci?.toString() ?: "n/a") + "\n" +
                 "Sample age " + (age / 1000L) + "s • " + freshness
         }
@@ -146,7 +153,7 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
         else -> "Other cellular"
     }
     private data class CellSample(
-        val tech: String, val channel: Int?, val pci: Int?, val rsrp: Int?,
+        val tech: String, val channel: Int?, val pci: Int?, val rsrp: Int?, val rsrq: Int?,
         val sinr: Double?, val registered: Boolean, val timestampNanos: Long
     )
 }
