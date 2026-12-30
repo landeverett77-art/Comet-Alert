@@ -1,6 +1,5 @@
 package com.example.cometalert.scanner
 
-import android.content.Context
 import java.io.Closeable
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -30,7 +29,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Native SDS-series transport. SDS200 UDP is unauthenticated; use only on a trusted LAN/VPN. */
-class SdsScannerController(private val context: Context) : Closeable {
+class SdsScannerController : Closeable {
     data class State(
         val model: String? = null, val firmware: String? = null,
         val volume: Int? = null, val squelch: Int? = null,
