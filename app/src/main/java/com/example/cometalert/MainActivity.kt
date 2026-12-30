@@ -132,9 +132,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         createNotificationChannel()
         buildDashboard(savedInstanceState)
-        requestCellularPermissionIfNeeded()
         if (hasRequiredPermissions()) {
             beginMonitoringIfAllowed()
+            requestCellularPermissionIfNeeded()
             requestNotificationPermissionIfNeeded()
         } else requestPermissions(requiredPermissions(), REQUEST_PERMISSIONS)
     }
@@ -598,6 +598,7 @@ class MainActivity : Activity() {
         } else if (requestCode == REQUEST_PERMISSIONS) {
             if (hasRequiredPermissions()) {
                 beginMonitoringIfAllowed()
+                requestCellularPermissionIfNeeded()
                 requestNotificationPermissionIfNeeded()
             } else {
                 statusView.text = "PERMISSIONS REQUIRED"
