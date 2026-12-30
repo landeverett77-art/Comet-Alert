@@ -78,7 +78,8 @@ class CellularTelemetryPanel(context: Context) : LinearLayout(context) {
         }
     }
     private fun render(cells: List<CellInfo>) {
-        val carrier = telephony.networkOperatorName.takeIf { it.isNotBlank() } ?: "Carrier unavailable"
+        val carrier = runCatching { telephony.networkOperatorName.takeIf { it.isNotBlank() } }
+            .getOrNull() ?: "Carrier unavailable"
         val network = runCatching { networkTypeName(telephony.dataNetworkType) }.getOrDefault("Unknown")
         val samples = cells.mapNotNull { info ->
             when (info) {
