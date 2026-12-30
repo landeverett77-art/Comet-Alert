@@ -1,9 +1,6 @@
 package com.example.cometalert.scanner
 
 import android.content.Context
-import android.hardware.usb.UsbManager
-import com.hoho.android.usbserial.driver.UsbSerialPort
-import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.io.Closeable
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -45,7 +42,6 @@ class SdsScannerController(private val context: Context) : Closeable {
     private val commands = Executors.newSingleThreadExecutor()
     @Volatile private var listener: Listener? = null
     @Volatile private var state = State()
-    @Volatile private var serial: UsbSerialPort? = null
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var host: InetAddress? = null
     @Volatile private var port = 50536
@@ -68,40 +64,6 @@ class SdsScannerController(private val context: Context) : Closeable {
 
     fun setListener(value: Listener?) { listener = value }
     fun currentState() = state
-
-    fun usbDevices(): List<String> {
-        val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        return UsbSerialProber.getDefaultProber().findAllDrivers(manager).map { it.device.deviceName }
-    }
-
-    /** Call only after UsbManager.requestPermission() has returned granted=true. */
-    fun connectUsb(index: Int = 0) = commands.execute {
-        try {
-            closeTransport()
-            val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-            val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager)
-            require(index in drivers.indices) { "No supported USB serial device at selected index." }
-            val driver = drivers[index]
-            require(manager.hasPermission(driver.device)) { "USB permission is required. Select the device and approve Android's USB prompt." }
-            val connection = manager.openDevice(driver.device) ?: error("Android could not open the USB device.")
-            val p = driver.ports.firstOrNull() ?: error("USB serial port unavailable.")
-            p.open(connection)
-            // Uniden SDS USB serial command interface uses 115200 baud, 8N1.
-            p.setParameters(115200, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
-            serial = p
-            running = true
-            state = State(connected = true, endpoint = driver.device.deviceName)
-            publish()
-            startReader("SDS-USB-reader") {
-                val buffer = ByteArray(4096)
-                while (running && serial === p) {
-                    val count = p.read(buffer, 500)
-                    if (count > 0) consume(buffer, count)
-                }
-            }
-            sendNow("MDL")
-        } catch (t: Throwable) { fail(t) }
-    }
 
     fun connectSds200Lan(address: String, udpPort: Int = 50536) = commands.execute {
         try {
@@ -258,13 +220,9 @@ class SdsScannerController(private val context: Context) : Closeable {
     @Synchronized private fun sendNow(command: String) {
         require(command.matches(Regex("[A-Z]{3}(,[A-Z0-9._-]+)*"))) { "Invalid scanner command." }
         val bytes = (command + "\r").toByteArray(StandardCharsets.US_ASCII)
-        val p = serial
-        if (p != null) p.write(bytes, 1500)
-        else {
-            val s = socket ?: error("Scanner disconnected.")
-            val h = host ?: error("Scanner host unavailable.")
-            s.send(DatagramPacket(bytes, bytes.size, h, port))
-        }
+        val s = socket ?: error("Scanner disconnected.")
+        val h = host ?: error("Scanner host unavailable.")
+        s.send(DatagramPacket(bytes, bytes.size, h, port))
     }
 
     private fun startReader(name: String, action: () -> Unit) {
@@ -372,8 +330,6 @@ class SdsScannerController(private val context: Context) : Closeable {
         resumeTelemetryAfterWaterfall = false
         udpXmlReassembler.reset()
         udpLineReassembler.reset()
-        try { serial?.close() } catch (_: Throwable) { }
-        serial = null
         try { socket?.close() } catch (_: Throwable) { }
         socket = null
         host = null
