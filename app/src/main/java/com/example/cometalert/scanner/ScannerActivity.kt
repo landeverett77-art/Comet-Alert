@@ -51,7 +51,7 @@ class ScannerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        controller = SdsScannerController(this)
+        controller = SdsScannerController()
         controller.setListener(object : SdsScannerController.Listener {
             override fun onState(state: SdsScannerController.State) = runOnUiThread {
                 status.text = if (state.connected) "CONNECTED • ${state.model ?: "DETECTING MODEL"}" else "DISCONNECTED"
