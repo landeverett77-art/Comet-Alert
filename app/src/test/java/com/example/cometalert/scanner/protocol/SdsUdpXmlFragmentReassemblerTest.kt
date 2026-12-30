@@ -21,7 +21,7 @@ class SdsUdpXmlFragmentReassemblerTest {
     @Test
     fun ignoresClosingTagTextInsideCdataAndQuotedGreaterThan() {
         val reassembler = SdsUdpXmlFragmentReassembler()
-        val xml = """GSI,<XML>\r<ScannerInfo note="a > b"><Value><![CDATA[</ScannerInfo>]]></Value></ScannerInfo>\r"""
+        val xml = "GSI,<XML>\\r<ScannerInfo note=\\"a > b\\"><Value><![CDATA[</ScannerInfo>]]></Value></ScannerInfo>\\r"
         val result = reassembler.feed(xml, 100L)
         assertEquals(1, result?.size)
         assertTrue(result!!.single().contains("CDATA[</ScannerInfo>]]>"))
